@@ -321,6 +321,14 @@ ol, ul { list-style: none; }
 .update-body { flex: 1 1 260px; }
 .update-body strong { font-weight: 600; }
 .update-actions { display: flex; gap: 8px; }
+.read-card { margin-top: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.read-card[hidden] { display: none; }
+.read-card p { font-size: 13px; color: var(--muted); }
+.read-card h2 { font-size: 16px; outline: none; }
+.read-card textarea { width: 100%; resize: vertical; line-height: 1.5; font-size: 14px; }
+.read-card select { width: auto; }
+#le-stop { margin-top: 10px; }
+.read-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .app-card { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 12px 16px; border: 1px solid var(--warm-100); border-radius: 12px; font-size: 13.5px; color: var(--muted); }
 .app-card[hidden] { display: none; }
 .app-card .ic { width: 20px; height: 20px; flex-shrink: 0; }

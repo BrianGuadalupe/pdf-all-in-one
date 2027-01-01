@@ -10,9 +10,10 @@ const TASKS = [
   { tab: 'mg', pic: 'files', title: 'Unir varios PDF', text: 'Júntalos en uno, en el orden que elijas' },
   { tab: 'sp', pic: 'scissors', title: 'Separar páginas', text: 'Saca las páginas que necesites' },
   { tab: 'og', pic: 'layout-grid', title: 'Ordenar o girar páginas', text: 'Cambia el orden, gira o elimina' },
+  { tab: 'le', pic: 'scan-text', title: 'Leer un escaneo', text: 'Saca el texto para copiarlo o buscar en él' },
   { tab: 'rn', pic: 'pencil-line', title: 'Cambiar el nombre', text: 'De uno o de muchos archivos a la vez' },
 ];
-const STATE_OF = { ed: 'editor', og: 'organize' };
+const STATE_OF = { ed: 'editor', og: 'organize', le: 'read' };
 
 let files = [], go;
 

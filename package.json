@@ -18,8 +18,11 @@
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/spa": "1.0.0",
     "lucide-static": "1.98.0",
     "rolldown": "1.6.0",
+    "tesseract.js-core": "6.1.2",
     "vite": "8.4.6"
   }
 }

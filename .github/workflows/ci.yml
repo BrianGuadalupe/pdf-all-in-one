@@ -18,8 +18,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - name: index.html and sw.js must match src/
-        run: git diff --exit-code --stat -- index.html sw.js
+      - name: What is published must match src/
+        run: test -z "$(git status --porcelain)" || { git status --short; exit 1; }
       - name: Install browser (the download sometimes hangs)
         timeout-minutes: 6
         run: |

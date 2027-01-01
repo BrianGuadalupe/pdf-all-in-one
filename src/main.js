@@ -7,10 +7,11 @@ import { initEditor } from './tabs/editor.js';
 import { initOrganize } from './tabs/organize.js';
 import { initMerge } from './tabs/merge.js';
 import { initSplit } from './tabs/split.js';
+import { initRead } from './tabs/read.js';
 import { initRename } from './tabs/rename.js';
 
 // Each tool has its own address, so the browser's Back button goes back instead of leaving the app.
-const ROUTES = { home: '', ed: 'editar', og: 'paginas', mg: 'unir', sp: 'separar', rn: 'renombrar' };
+const ROUTES = { home: '', ed: 'editar', og: 'paginas', mg: 'unir', sp: 'separar', le: 'leer', rn: 'renombrar' };
 let current = 'home';
 
 function display(tab) {
@@ -42,6 +43,7 @@ initEditor(() => current === 'ed');
 initOrganize();
 initMerge();
 initSplit();
+initRead();
 initRename();
 initHome(go);
 initApp();

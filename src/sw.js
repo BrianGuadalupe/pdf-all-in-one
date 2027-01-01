@@ -25,7 +25,7 @@ async function save() {
 }
 
 async function clean() {
-  const keep = [`${PREFIX}notes`, cacheOf(RELEASE.id), cacheOf(await inUse())];
+  const keep = [`${PREFIX}notes`, `${PREFIX}reader`, cacheOf(RELEASE.id), cacheOf(await inUse())];
   await Promise.all((await caches.keys()).filter(name => name.startsWith(PREFIX) && !keep.includes(name)).map(name => caches.delete(name)));
 }
 

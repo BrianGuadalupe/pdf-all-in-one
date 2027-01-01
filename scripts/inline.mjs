@@ -1,5 +1,5 @@
 // Folds the Vite output into a single index.html at the repo root (what GitHub Pages serves)
-// and adds a CSP that forbids every outgoing connection. Then writes sw.js, which keeps it in the device.
+// and adds a CSP that forbids every connection except with its own site (for the reader of scans). Then writes sw.js, which keeps it in the device.
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { makeWorker } from './worker.mjs';
@@ -29,7 +29,7 @@ const csp = [
   "style-src 'unsafe-inline'",
   'font-src data:',
   'img-src blob: data:',
-  "connect-src 'none'",
+  "connect-src 'self'",
   "form-action 'none'",
   "base-uri 'none'",
 ].join('; ');

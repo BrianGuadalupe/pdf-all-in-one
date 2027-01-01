@@ -120,3 +120,19 @@ export async function glyphRuns(js, pageNumber) {
   const { transform, width, height } = page.getViewport({ scale: 1 });
   return { transform, width, height, runs: argsArray.filter((_, i) => fnArray[i] === pdfjs.OPS.showText).map(a => a[0]) };
 }
+
+/** What a page is made of: its text, whether its letters are known, and the sharpness of its pictures (in points of the picture for each one of the page). */
+export async function pageFacts(page) {
+  const { items } = await page.getTextContent(), { OPS } = pdfjs;
+  const text = items.map(i => i.str + (i.hasEOL ? '\n' : '')).join('').trim();
+  const letters = text.replace(/\s/g, ''), strange = letters.replace(/[^\u0000-\u001f\u007f-\u009f\ue000-\uf8ff\ufffd]/g, '').length;
+  const { fnArray, argsArray } = await page.getOperatorList({ annotationMode: pdfjs.AnnotationMode.DISABLE });
+  let points = 0;
+  fnArray.forEach((fn, i) => {
+    const args = argsArray[i];
+    if (fn === OPS.paintImageXObject) points += args[1] * args[2];
+    else if (fn === OPS.paintImageMaskXObject || fn === OPS.paintInlineImageXObject) points += args[0].width * args[0].height;
+  });
+  const { width, height } = page.getViewport({ scale: 1 });
+  return { text, letters: letters.length, garbled: strange > letters.length / 3, pictureScale: Math.sqrt(points / (width * height)) };
+}

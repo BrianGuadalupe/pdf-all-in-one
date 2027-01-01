@@ -1,7 +1,7 @@
 // Keeps a copy of the app in the device, so that it opens without connection.
 // A new version is saved next to the one in use, which does not change until the person says so.
 // The build (scripts/worker.mjs) fills in RELEASE. The messages must stay as they are: old versions of the page use them.
-const RELEASE = {"id":"a00c2522636e","version":"9","news":"Ahora puedes corregir párrafos enteros e instalar la app para usarla sin conexión.","files":{"./":"ffd0079ac9a0b12bee103c156d2037b81014575a62112aa5fd8be7700d1e744b","manifest.webmanifest":"e87bd13342898633934ec26d0ed3040c19dea6378598fa7bbcb5ab21aafc77c5","icons/icon-192.png":"6c75369ceea3848484eefe62f9919405c5306c8304872a25c003b426c93c1d0a","icons/icon-512.png":"d260787fe28a15623838db9fd75253c31caa4e4da5e0e728d4c235f8dbd1d45b","icons/icon-maskable-512.png":"0f2369b2cdde652711f863ec1b6c081efa90b8f931bb5ac695f5d773850b016e"}};
+const RELEASE = {"id":"a799ac630b1f","version":"9","news":"Ahora puedes corregir párrafos enteros, leer el texto de un escaneo e instalar la app para usarla sin conexión.","files":{"./":"a0767f3a0102a84a8790745d414cc999db36e4e00565b00b550b9f0c92fc533b","manifest.webmanifest":"e87bd13342898633934ec26d0ed3040c19dea6378598fa7bbcb5ab21aafc77c5","icons/icon-192.png":"6c75369ceea3848484eefe62f9919405c5306c8304872a25c003b426c93c1d0a","icons/icon-512.png":"d260787fe28a15623838db9fd75253c31caa4e4da5e0e728d4c235f8dbd1d45b","icons/icon-maskable-512.png":"0f2369b2cdde652711f863ec1b6c081efa90b8f931bb5ac695f5d773850b016e"}};
 
 const PREFIX = 'pdf-toolkit-', ROOT = new URL('./', self.location).href;
 const cacheOf = id => PREFIX + id;
@@ -25,7 +25,7 @@ async function save() {
 }
 
 async function clean() {
-  const keep = [`${PREFIX}notes`, cacheOf(RELEASE.id), cacheOf(await inUse())];
+  const keep = [`${PREFIX}notes`, `${PREFIX}reader`, cacheOf(RELEASE.id), cacheOf(await inUse())];
   await Promise.all((await caches.keys()).filter(name => name.startsWith(PREFIX) && !keep.includes(name)).map(name => caches.delete(name)));
 }
 

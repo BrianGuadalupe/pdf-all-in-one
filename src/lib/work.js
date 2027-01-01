@@ -25,7 +25,7 @@ export function hideSaved() {
 export function deliver(data, name, { from, note = '' } = {}) {
   download(data, name);
   const isPdf = /\.pdf$/i.test(name), size = data.size ?? data.length;
-  const file = new File([data], name, { type: isPdf ? 'application/pdf' : 'application/zip' });
+  const file = new File([data], name, { type: isPdf ? 'application/pdf' : data.type || 'application/zip' });
   if (isPdf) remember(file);
   $('saved-name').textContent = name;
   $('saved-note').textContent = `${fmtSize(size)} · Lo tienes en tu carpeta de descargas${note ? `. ${note}` : ''}`;

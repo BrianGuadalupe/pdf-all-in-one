@@ -3,10 +3,11 @@ import { rolldown } from 'rolldown';
 import { gzipSync } from 'node:zlib';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { makeReader } from './scripts/reader.mjs';
 
 const PDFJS = resolve('node_modules/pdfjs-dist');
 
-/** Packs binary files as one gzip + base64 string: [u32 header length][JSON index][bytes]. */
+/** Packs binary files as one gzip: [u32 header length][JSON index][bytes]. */
 function pack(files) {
   const index = {};
   let offset = 0;
@@ -19,10 +20,10 @@ function pack(files) {
   const header = Buffer.from(JSON.stringify(index));
   const size = Buffer.alloc(4);
   size.writeUInt32LE(header.length);
-  return gzipSync(Buffer.concat([size, header, ...bodies]), { level: 9 }).toString('base64');
+  return gzipSync(Buffer.concat([size, header, ...bodies]), { level: 9 });
 }
 
-const ICONS = 'house signature text-cursor-input text-cursor type eraser layout-grid files scissors pencil-line image mouse-pointer-2 undo-2 redo-2 chevron-left chevron-right arrow-up arrow-down arrow-left arrow-right rotate-cw trash-2 zoom-in zoom-out download x file-up check share-2 refresh-cw plus minus file-text shield-check arrow-down-a-z'.split(' ');
+const ICONS = 'house signature text-cursor-input text-cursor type eraser layout-grid files scissors pencil-line image mouse-pointer-2 undo-2 redo-2 chevron-left chevron-right arrow-up arrow-down arrow-left arrow-right rotate-cw trash-2 zoom-in zoom-out download x file-up check share-2 refresh-cw scan-text copy plus minus file-text shield-check arrow-down-a-z'.split(' ');
 
 function iconSet() {
   const body = name => readFileSync(resolve('node_modules/lucide-static/icons', `${name}.svg`), 'utf8').match(/<svg[^>]*>([\s\S]*)<\/svg>/)[1].replace(/\s+/g, ' ').trim();
@@ -54,8 +55,8 @@ export default defineConfig({
   base: './',
   plugins: [{
     name: 'asset-packs',
-    resolveId: id => (id in PACKS || id === 'virtual:icons' ? '\0' + id : null),
-    load: async id => (id === '\0virtual:icons' ? iconSet() : id.slice(1) in PACKS ? `export default ${JSON.stringify(pack(await PACKS[id.slice(1)]()))}` : null),
+    resolveId: id => (id in PACKS || id === 'virtual:icons' || id === 'virtual:reader' ? '\0' + id : null),
+    load: async id => (id === '\0virtual:icons' ? iconSet() : id === '\0virtual:reader' ? `export default ${JSON.stringify(await makeReader(pack))}` : id.slice(1) in PACKS ? `export default ${JSON.stringify(pack(await PACKS[id.slice(1)]()).toString('base64'))}` : null),
   }],
   build: {
     outDir: '../dist',
