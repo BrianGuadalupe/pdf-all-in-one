@@ -214,9 +214,9 @@ test('una línea sola aprovecha el margen antes de estrecharse', async ({ app })
 test('con una letra parecida, lo que sigue queda justo detrás', async ({ app }) => {
   await openInEditor(app, file('a.pdf', await rawPdf('BT /F1 20 Tf 100 700 Td (con fin) Tj ET')));
   await fix(app, 'con fin', 'AVAVAVAVAV fin');
-  const [{ items }] = await readPdf((await saveWith(app, SAVE)).bytes);
+  const raw = await rawContents((await saveWith(app, SAVE)).bytes);
   const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
-  const expected = 100 + [...'AVAVAVAVAV '].reduce((sum, c) => sum + font.widthOfTextAtSize(c, 20), 0);
-  const last = items.at(-1), offset = font.widthOfTextAtSize(last.str.slice(0, last.str.indexOf('fin')), 20);
-  near(last.x + offset, expected, 0.5);
+  const expected = 100 + [...'AVAVAVAVAV'].reduce((sum, c) => sum + font.widthOfTextAtSize(c, 20), 0);
+  // Where the piece " fin", which was already there, starts now.
+  near(Number(raw.match(/1 0 0 1 (\S+) 700 Tm \[<20><66>/)[1]), expected, 0.01);
 });
