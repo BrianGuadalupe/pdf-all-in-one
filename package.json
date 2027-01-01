@@ -1,0 +1,24 @@
+{
+  "name": "pdf-all-in-one",
+  "version": "7.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite src",
+    "build": "vite build && node scripts/inline.mjs",
+    "test": "playwright test --project=chromium",
+    "test:all": "playwright test"
+  },
+  "dependencies": {
+    "@cantoo/fontkit": "2.0.12",
+    "@cantoo/pdf-lib": "2.11.1",
+    "@fontsource-variable/sora": "6.0.2",
+    "jszip": "3.10.2",
+    "pdfjs-dist": "6.5.438"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "rolldown": "1.6.0",
+    "vite": "8.4.6"
+  }
+}
