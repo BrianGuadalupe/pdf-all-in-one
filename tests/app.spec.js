@@ -115,7 +115,9 @@ test('antes de actualizar pregunta si hay trabajo sin guardar', async ({ page, s
   await expect(page.locator('#update')).toBeVisible();
 });
 
-test('ofrece instalar la app cuando el navegador lo permite', async ({ page, site }) => {
+test('ofrece instalar la app cuando el navegador lo permite', async ({ browser, site }) => {
+  const context = await browser.newContext({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36' });
+  const page = await context.newPage();
   await open(page, site);
   await expect(page.locator('#home-app')).toContainText('Ya funciona sin conexión');
   await page.evaluate(() => {
@@ -127,6 +129,7 @@ test('ofrece instalar la app cuando el navegador lo permite', async ({ page, sit
   expect(await page.evaluate(() => window.prompted)).toBe(true);
   await page.evaluate(() => dispatchEvent(new Event('appinstalled')));
   await expect(page.locator('#home-app')).toBeHidden();
+  await context.close();
 });
 
 test('en iPhone explica cómo instalarla', async ({ browser, site }) => {
