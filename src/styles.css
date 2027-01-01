@@ -251,7 +251,7 @@ nav button.on { background: var(--red-t); color: var(--red); }
 }
 
 .editor-viewport {
-  position: relative; overflow: auto; max-height: 65vh;
+  position: relative; overflow: auto; max-height: 65vh; scrollbar-gutter: stable;
   background: var(--warm-50); padding: 16px; text-align: center;
 }
 

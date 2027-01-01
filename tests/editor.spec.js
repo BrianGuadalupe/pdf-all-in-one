@@ -2,6 +2,8 @@ import { degrees } from '@cantoo/pdf-lib';
 import { cover, drag, expect, file, fixture, hex, ink, makePdf, onPage, openInEditor, openTab, PDFDocument, rawContents, readPdf, saveWith, StandardFonts, test, textPdf, write } from './helpers.js';
 
 const SAVE = '#ed-save';
+/** Some browsers round the mouse to whole pixels. */
+const near = (value, expected) => expect(Math.abs(value - expected), `${value} ≈ ${expected}`).toBeLessThan(1.2);
 
 test('tapar borra el texto del archivo y deja intactas las demás páginas', async ({ app }) => {
   await openInEditor(app, file('a & b.pdf', await textPdf('SECRETO', 'PUBLICO')));
@@ -155,7 +157,7 @@ test('mover, editar, cambiar color, deshacer y rehacer', async ({ app }) => {
   await openInEditor(app, file('a.pdf', await textPdf('x')));
   await write(app, 100, 300, 'UNO');
   await app.click('[data-tool=select].tool-btn');
-  await drag(app, [110, 302], [310, 502]);
+  await drag(app, [110, 302], [310, 402]);
   await app.fill('#ed-color', '#ff0000');
   await app.locator('#ed-color').dispatchEvent('change');
   await app.locator('.edit-box').dblclick();
@@ -163,15 +165,15 @@ test('mover, editar, cambiar color, deshacer y rehacer', async ({ app }) => {
   await app.keyboard.press('Enter');
   let [item] = (await readPdf((await saveWith(app, SAVE)).bytes))[0].items.filter(i => i.str !== 'x');
   expect(item.str).toBe('DOS');
-  expect(item.x).toBeCloseTo(300, 0);
-  expect(item.y).toBeGreaterThan(490);
+  near(item.x, 300);
+  near(item.y, 405);
 
   await app.click('#ed-undo'); // text
   await expect(app.locator('.edit-text')).toHaveText('UNO');
   await app.click('#ed-undo'); // colour
   await app.click('#ed-undo'); // move
   [item] = (await readPdf((await saveWith(app, SAVE)).bytes))[0].items.filter(i => i.str === 'UNO');
-  expect(item.x).toBeCloseTo(100, 0);
+  near(item.x, 100);
   await app.click('#ed-undo'); // creation
   await expect(app.locator('.edit-box')).toHaveCount(0);
   for (let i = 0; i < 4; i++) await app.click('#ed-redo');
@@ -317,4 +319,15 @@ test('cambiar de pestaña conserva el trabajo', async ({ app }) => {
   await openTab(app, 'Unir');
   await openTab(app, 'Editor');
   await expect(app.locator('.edit-text')).toBeVisible();
+});
+
+test('al abrir, la página se dibuja una sola vez', async ({ app }) => {
+  await app.evaluate(() => {
+    window.draws = 0;
+    new MutationObserver(all => { window.draws += all.flatMap(m => [...m.addedNodes]).filter(n => n.id === 'ed-cv').length; })
+      .observe(document.querySelector('.editor-canvas-wrap'), { childList: true });
+  });
+  await openInEditor(app, file('a.pdf', await textPdf('x')));
+  await app.waitForTimeout(600);
+  expect(await app.evaluate(() => window.draws)).toBe(1);
 });
