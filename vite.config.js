@@ -22,6 +22,13 @@ function pack(files) {
   return gzipSync(Buffer.concat([size, header, ...bodies]), { level: 9 }).toString('base64');
 }
 
+const ICONS = 'house signature text-cursor-input type eraser layout-grid files scissors pencil-line image mouse-pointer-2 undo-2 redo-2 chevron-left chevron-right arrow-up arrow-down arrow-left arrow-right rotate-cw trash-2 zoom-in zoom-out download x file-up check share-2 plus minus file-text shield-check arrow-down-a-z'.split(' ');
+
+function iconSet() {
+  const body = name => readFileSync(resolve('node_modules/lucide-static/icons', `${name}.svg`), 'utf8').match(/<svg[^>]*>([\s\S]*)<\/svg>/)[1].replace(/\s+/g, ' ').trim();
+  return `export default ${JSON.stringify(Object.fromEntries(ICONS.map(n => [n, body(n)])))}`;
+}
+
 const dir = (name, filter) =>
   readdirSync(join(PDFJS, name)).filter(filter).sort().map(f => [f, join(PDFJS, name, f)]);
 
@@ -47,8 +54,8 @@ export default defineConfig({
   base: './',
   plugins: [{
     name: 'asset-packs',
-    resolveId: id => (id in PACKS ? '\0' + id : null),
-    load: async id => (id.slice(1) in PACKS ? `export default ${JSON.stringify(pack(await PACKS[id.slice(1)]()))}` : null),
+    resolveId: id => (id in PACKS || id === 'virtual:icons' ? '\0' + id : null),
+    load: async id => (id === '\0virtual:icons' ? iconSet() : id.slice(1) in PACKS ? `export default ${JSON.stringify(pack(await PACKS[id.slice(1)]()))}` : null),
   }],
   build: {
     outDir: '../dist',

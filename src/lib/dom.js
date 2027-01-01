@@ -1,3 +1,5 @@
+import icons from 'virtual:icons';
+
 export const $ = id => document.getElementById(id);
 
 /**
@@ -18,12 +20,23 @@ export function h(tag, props = {}, ...children) {
   return el;
 }
 
+/** One of the icons listed in vite.config.js. Always decorative: buttons carry their own text or label. */
+export function icon(name, svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')) {
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+  svg.classList.add('ic');
+  svg.innerHTML = icons[name]; // fixed text from the build, never data from a file
+  return svg;
+}
+export const initIcons = () => document.querySelectorAll('svg[data-icon]').forEach(svg => icon(svg.dataset.icon, svg));
+
 export const show = (el, visible) => { el.hidden = !visible; };
 
-export function toast(msg, ok = true) {
-  const el = h('div', { class: `toast ${ok ? 'toast-ok' : 'toast-err'}`, role: ok ? 'status' : 'alert' }, msg);
+/** `action` is an optional { label, run } button, for example to undo. */
+export function toast(msg, ok = true, action = null) {
+  const el = h('div', { class: `toast ${ok ? 'toast-ok' : 'toast-err'}`, role: ok ? 'status' : 'alert' }, h('span', {}, msg),
+    action && h('button', { class: 'toast-action', onclick: () => { el.remove(); action.run(); } }, action.label));
   $('toasts').append(el);
-  setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, ok ? 3500 : 7000);
+  setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, ok && !action ? 3500 : 7000);
 }
 
 /** Disables the button while the action runs and reports any failure: no action may fail silently. */
@@ -56,6 +69,7 @@ export function progress(prefix) {
 // ── Unsaved work ──
 const dirty = new Set();
 export const setDirty = (who, value) => { if (value) dirty.add(who); else dirty.delete(who); };
+export const isDirty = who => dirty.has(who);
 addEventListener('beforeunload', e => { if (dirty.size) { e.preventDefault(); e.returnValue = ''; } });
 
 // ── Dialogs ──

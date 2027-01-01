@@ -127,14 +127,15 @@ test('rellena todos los tipos de campo y lo muestra en la página', async ({ app
     radio.addOptionToPage('L', p, { x: 90, y: 400, width: 20, height: 20 });
   });
   await openInEditor(app, file('f.pdf', pdf));
-  await expect(app.getByLabel('nombre')).toHaveValue('"><img src=x onerror=alert(1)>');
-  const before = await app.locator('#ed-cv').screenshot();
-  await app.getByLabel('nombre').fill('Łukasz');
-  await app.locator('#ed-forms input[type=checkbox]').check();
+  await expect(app.getByLabel('nombre', { exact: true })).toHaveValue('"><img src=x onerror=alert(1)>');
+  const pixels = () => app.locator('#ed-cv').evaluate(c => c.toDataURL());
+  const before = await pixels();
+  await app.getByLabel('nombre', { exact: true }).fill('Łukasz');
+  await app.getByLabel('acepto').check();
   await app.getByLabel('isla').selectOption('Menorca');
-  await app.getByLabel('talla').selectOption('L');
+  await app.getByLabel('talla: L').check();
   await app.waitForTimeout(400);
-  expect((await app.locator('#ed-cv').screenshot()).equals(before)).toBe(false);
+  expect(await pixels()).not.toBe(before);
   const { bytes } = await saveWith(app, SAVE);
   const form = (await PDFDocument.load(bytes)).getForm();
   expect(form.getTextField('nombre').getText()).toBe('Łukasz');
@@ -147,7 +148,7 @@ test('rellena todos los tipos de campo y lo muestra en la página', async ({ app
 test('un emoji en un formulario avisa en vez de fallar en silencio', async ({ app }) => {
   const pdf = await makePdf(async d => d.getForm().createTextField('nombre').addToPage(d.addPage([600, 800]), { x: 50, y: 700, width: 300, height: 30 }));
   await openInEditor(app, file('f.pdf', pdf));
-  await app.getByLabel('nombre').fill('😀');
+  await app.getByLabel('nombre', { exact: true }).fill('😀');
   await app.click(SAVE);
   await expect(app.getByRole('alert')).toContainText('«nombre»');
   await expect(app.locator(SAVE)).toBeEnabled();
@@ -243,19 +244,21 @@ test.describe('móvil', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   test('se puede tapar con el dedo', async ({ app }) => {
     await openInEditor(app, file('a.pdf', await textPdf('SECRETO')));
+    await app.click('[data-tool=cover].tool-btn');
     const cdp = await app.context().newCDPSession(app);
     const [x1, y1] = await onPage(app, 90, 70), [x2, y2] = await onPage(app, 320, 120);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x1, y: y1 }] });
     for (let i = 1; i <= 5; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x1 + (x2 - x1) * i / 5, y: y1 + (y2 - y1) * i / 5 }] });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(app.locator('.edit-box.cover')).toHaveCount(1);
-    await app.keyboard.press('Enter');
     expect((await readPdf((await saveWith(app, SAVE)).bytes))[0].text).toBe('');
   });
 
   test('nada se sale de la pantalla en ninguna pestaña', async ({ app }) => {
     const pdf = file('un nombre de archivo bastante largo para que no quepa.pdf', await textPdf('A', 'B', 'C'));
-    for (const [tab, name] of [['ed', 'Editor'], ['og', 'Páginas'], ['mg', 'Unir'], ['sp', 'Dividir'], ['rn', 'Renombrar']]) {
+    const outsideHome = await app.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    expect(outsideHome).toBe(true);
+    for (const [tab, name] of [['ed', 'Editar'], ['og', 'Páginas'], ['mg', 'Unir'], ['sp', 'Separar'], ['rn', 'Renombrar']]) {
       await openTab(app, name);
       await app.setInputFiles(`#${tab}-inp`, pdf);
       await app.waitForTimeout(300);
@@ -317,7 +320,7 @@ test('cambiar de pestaña conserva el trabajo', async ({ app }) => {
   await openInEditor(app, file('a.pdf', await textPdf('x')));
   await write(app, 100, 200, 'HOLA');
   await openTab(app, 'Unir');
-  await openTab(app, 'Editor');
+  await openTab(app, 'Editar');
   await expect(app.locator('.edit-text')).toBeVisible();
 });
 

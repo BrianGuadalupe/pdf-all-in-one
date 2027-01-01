@@ -1,20 +1,17 @@
 import { $, h, onClick, reportError, setDirty, show, toast } from '../lib/dom.js';
-import { baseName, download, fmtSize, plural, setupDropZone } from '../lib/files.js';
+import { baseName, fmtSize, plural, setupDropZone } from '../lib/files.js';
+import { deliver, hideSaved, remember as offerFile } from '../lib/work.js';
 import { loadDoc } from '../lib/document.js';
 import { applyEdits, COVER_PADDING, describeField } from '../lib/edits.js';
-import { closeDoc, openFile, renderPage, WITH_FORM_VALUES } from '../lib/viewer.js';
+import { closeDoc, openFile, renderPage, Thumbnails, WITH_FORM_VALUES } from '../lib/viewer.js';
 import { askSignature, initSignature } from './signature.js';
 
-const HINTS = {
-  select: '🖱️ Arrastra un elemento para moverlo. Doble clic para cambiar su texto',
-  cover: '🔲 Arrastra un rectángulo sobre lo que quieras tapar',
-  text: '📝 Haz clic donde quieras insertar texto',
-};
-const ICONS = { cover: '🔲 Tapar', text: '📝 Texto', image: '🖼️ Imagen' };
+const TAP = matchMedia('(pointer: coarse)').matches ? 'Toca' : 'Haz clic';
+const NAMES = { cover: 'Zona tapada', text: 'Texto', image: 'Imagen' };
 
 // Positions and sizes are in points, measured from the top left corner of the page as seen on screen.
-const blank = () => ({ file: null, page: 1, total: 0, zoom: 1, scale: 1, size: { w: 0, h: 0 }, edits: [], selected: null, editing: null, undo: [], redo: [], formValues: new Map(), fieldIds: new Map(), assets: new Map() });
-let doc = blank(), tool = 'cover', nextId = 1, renderTask = null;
+const blank = () => ({ file: null, page: 1, total: 0, zoom: 1, scale: 1, size: { w: 0, h: 0 }, edits: [], selected: null, editing: null, undo: [], redo: [], formValues: new Map(), fields: new Map(), widgets: [], lastWidget: null, assets: new Map() });
+let doc = blank(), tool = 'select', nextId = 1, renderTask = null, styling = false;
 
 const current = () => doc.edits.find(e => e.id === doc.selected);
 const boxOf = id => $('ed-layer').querySelector(`[data-id="${id}"]`);
@@ -22,7 +19,7 @@ const clamp = (v, min, max) => Math.min(Math.max(v, min), Math.max(min, max));
 
 // ── Document ──
 
-async function load([file]) {
+async function load([file], task) {
   if (doc.file && doc.dirty && !confirm('Tienes cambios sin guardar. ¿Abrir otro documento?')) return;
   try {
     const opened = await openFile(file);
@@ -30,39 +27,57 @@ async function load([file]) {
     try { fields = await readFields(opened); }
     catch (err) { closeDoc(opened.js); throw new Error(`el PDF se puede ver, pero no modificar (${err.message})`); }
     close();
-    Object.assign(doc, opened, { file, total: opened.js.numPages });
+    Object.assign(doc, opened, { file, total: opened.js.numPages, fields: new Map(fields.map(f => [f.name, f])) });
+    doc.widgets = await findWidgets();
     $('ed-filename').textContent = file.name;
     $('ed-fileinfo').textContent = `${fmtSize(file.size)} · ${plural(doc.total, 'página', 'páginas')}`;
-    show($('ed-drop'), false);
+    show($('ed-start'), false);
     show($('ed-work'), true);
-    showFields(fields);
-    refreshList();
+    showPages();
+    setTool('select');
+    refresh();
+    offerFile(file);
     await drawPage();
+    startTask(task);
   } catch (err) { reportError('Error al abrir el PDF', err); }
+}
+
+/** What the person chose on the home screen. */
+function startTask(task) {
+  if (task === 'sign') $('ed-sign').click();
+  else if (task === 'text' || task === 'cover') setTool(task);
+  else if (task === 'fill') {
+    if (doc.widgets.length) nextField();
+    else { setTool('text'); toast('Este PDF no tiene campos para rellenar, pero puedes escribir donde quieras'); }
+  }
 }
 
 function close() {
   renderTask?.cancel();
+  doc.thumbs?.close();
   closeDoc(doc.js);
   doc.assets.forEach(a => URL.revokeObjectURL(a.url));
   doc = blank();
   setDirty('editor', false);
-  $('ed-layer').replaceChildren();
+  clearLayer();
+  $('ed-pages').replaceChildren();
   show($('ed-work'), false);
-  show($('ed-drop'), true);
+  show($('ed-start'), true);
 }
 
-const touch = () => { doc.dirty = true; setDirty('editor', true); };
+const touch = () => { doc.dirty = true; setDirty('editor', true); hideSaved(); };
 
 async function save() {
+  document.activeElement?.closest?.('.field')?.blur(); // the value is stored on leaving the field
   commitText();
   const { js, bytes, password, edits, assets, formValues } = doc;
   const target = doc;
-  const out = await applyEdits({ js, bytes, password, edits, assets, formValues, erase: $('ed-erase').checked });
-  download(out, `${baseName(doc.file.name)}_editado.pdf`);
+  const erase = $('ed-erase').checked, covered = edits.some(e => e.type === 'cover');
+  const out = await applyEdits({ js, bytes, password, edits, assets, formValues, erase });
+  deliver(out, `${baseName(target.file.name)}_editado.pdf`, { from: 'ed', note: !covered ? ''
+    : erase ? 'Lo tapado se ha borrado: esas páginas son ahora una imagen' : 'Ojo: lo tapado no se ve, pero sigue dentro del archivo' });
   target.dirty = false;
   setDirty('editor', false);
-  toast(`PDF guardado · ${fmtSize(out.length)}`);
 }
 
 // ── Page ──
@@ -83,15 +98,18 @@ async function drawPage() {
   doc.room = room;
   doc.size = { w: view.width, h: view.height };
   $('ed-layer').dataset.width = view.width;
-  doc.scale = Math.min(room / view.width, 2.5) * doc.zoom;
+  doc.scale = Math.min(room / view.width, 1.4) * doc.zoom;
 
   const canvas = document.createElement('canvas'), old = $('ed-cv');
   const task = renderTask = renderPage(page, canvas, { scale: doc.scale * (devicePixelRatio || 1), annotationMode: WITH_FORM_VALUES });
   canvas.style.width = `${view.width * doc.scale}px`;
   canvas.style.height = `${view.height * doc.scale}px`;
-  $('ed-pager').textContent = `${doc.page} / ${doc.total}`;
+  $('ed-pager').textContent = `Página ${doc.page} de ${doc.total}`;
   $('ed-prev').disabled = doc.page <= 1;
   $('ed-next').disabled = doc.page >= doc.total;
+  for (const b of $('ed-pages').children) {
+    if (Number(b.dataset.page) === doc.page) { b.setAttribute('aria-current', 'true'); keepInView($('ed-pages'), b); } else b.removeAttribute('aria-current');
+  }
   $('ed-layer').setAttribute('aria-label', `Página ${doc.page}. Pulsa Intro para insertar texto en el centro.`);
   try { await task.promise; }
   catch (err) { if (err?.name === 'RenderingCancelledException') return; throw err; }
@@ -100,6 +118,9 @@ async function drawPage() {
   canvas.id = 'ed-cv';
   canvas.setAttribute('aria-hidden', 'true');
   old.replaceWith(canvas);
+  $('ed-layer').style.setProperty('--s', doc.scale);
+  if ($('ed-fields').dataset.page !== String(doc.page)) await drawFields(page, view);
+  if (target !== doc || page.pageNumber !== doc.page) return;
   // A redraw (window resized, form filled in) must not close the text being typed.
   if (doc.editing) doc.edits.forEach(e => { const box = boxOf(e.id); if (box) placeBox(box, e); });
   else drawLayer();
@@ -112,7 +133,9 @@ function goTo(page) {
   commitText();
   doc.page = page;
   select(null);
-  $('ed-layer').replaceChildren();
+  clearLayer();
+  const hidden = $('ed-bar').getBoundingClientRect().bottom - $('ed-viewport').getBoundingClientRect().top;
+  if (hidden > 0) scrollBy(0, -hidden);
   return redraw();
 }
 
@@ -120,8 +143,34 @@ function setZoom(zoom) { doc.zoom = clamp(zoom, 0.5, 4); redraw(); }
 
 // ── Edits on the page ──
 
+const removeBoxes = () => $('ed-layer').querySelectorAll('.edit-box').forEach(b => b.remove());
+
 function drawLayer() {
-  $('ed-layer').replaceChildren(...doc.edits.filter(e => e.page === doc.page).map(makeBox));
+  removeBoxes();
+  $('ed-layer').append(...doc.edits.filter(e => e.page === doc.page).map(makeBox));
+}
+
+function clearLayer() {
+  removeBoxes();
+  $('ed-fields').replaceChildren();
+  delete $('ed-fields').dataset.page;
+}
+
+// ── List of pages ──
+
+function showPages() {
+  if (doc.total === 1) return;
+  doc.thumbs = new Thumbnails(doc.js, 90);
+  $('ed-pages').replaceChildren(...Array.from({ length: doc.total }, (_, i) => h('button', {
+    class: 'ed-page', type: 'button', dataset: { page: i + 1 }, 'aria-label': `Ir a la página ${i + 1}`, onclick: () => goTo(i + 1),
+  }, doc.thumbs.canvas(i + 1), String(i + 1))));
+}
+
+/** Like scrollIntoView, but never moves the whole window. */
+function keepInView(list, item) {
+  const top = item.offsetTop - list.offsetTop;
+  if (top < list.scrollTop) list.scrollTop = top - 8;
+  else if (top + item.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + item.offsetHeight - list.clientHeight + 8;
 }
 
 function makeBox(edit) {
@@ -140,15 +189,15 @@ function placeBox(box, edit) {
   const text = box.querySelector('.edit-text');
   if (text) Object.assign(text.style, { fontSize: `${edit.size * s}px`, color: edit.color, marginLeft: edit.type === 'cover' ? `${COVER_PADDING * s}px` : '' });
   box.classList.toggle('sel', edit.id === doc.selected);
-  box.setAttribute('aria-label', `${ICONS[edit.type].replace(/^\S+ /, '')}${edit.text ? `: ${edit.text}` : ''}. Flechas para mover, Intro para editar, Supr para eliminar.`);
+  box.setAttribute('aria-label', `${NAMES[edit.type]}${edit.text ? `: ${edit.text}` : ''}. Flechas para mover, Intro para editar, Supr para eliminar.`);
 }
 
 function select(id) {
   doc.selected = id;
   for (const box of $('ed-layer').querySelectorAll('.edit-box')) box.classList.toggle('sel', Number(box.dataset.id) === id);
-  for (const item of $('ed-list').querySelectorAll('.edit-item')) item.classList.toggle('sel', Number(item.dataset.id) === id);
   const edit = current();
   if (edit && edit.type !== 'image') { $('ed-size').value = edit.size; $('ed-color').value = edit.color; }
+  showOptions();
 }
 
 // ── History ──
@@ -167,7 +216,7 @@ function travel(from, to) {
   doc.selected = null;
   touch();
   drawLayer();
-  refreshList();
+  refresh();
 }
 const undo = () => travel(doc.undo, doc.redo);
 const redo = () => travel(doc.redo, doc.undo);
@@ -178,7 +227,7 @@ function addEdit(edit) {
   doc.edits.push(full);
   $('ed-layer').append(makeBox(full));
   select(full.id);
-  refreshList();
+  refresh();
   return full;
 }
 
@@ -189,21 +238,38 @@ function removeEdit(id) {
   doc.edits = doc.edits.filter(e => e.id !== id);
   if (doc.selected === id) doc.selected = null;
   drawLayer();
-  refreshList();
+  refresh();
 }
 
 const textSize = () => clamp($('ed-size').valueAsNumber || 12, 4, 144);
 
-function refreshList() {
-  $('ed-count').textContent = `(${doc.edits.length})`;
+function refresh() {
   $('ed-undo').disabled = !doc.undo.length;
   $('ed-redo').disabled = !doc.redo.length;
-  $('ed-list').replaceChildren(...(doc.edits.length ? doc.edits.map(e => h('div', { class: `edit-item ${e.id === doc.selected ? 'sel' : ''}`, dataset: { id: e.id } },
-    h('button', { class: 'edit-open', onclick: async () => { await goTo(e.page); select(e.id); boxOf(e.id)?.focus(); } },
-      h('span', { class: 'edit-item-type' }, `${ICONS[e.type]} · pág ${e.page}`),
-      h('span', { class: 'edit-item-value' }, e.text || (e.type === 'cover' ? '(solo tapado)' : e.label ?? ''))),
-    h('button', { class: 'btn-icon', 'aria-label': 'Eliminar edición', onclick: () => removeEdit(e.id) }, '✕')))
-    : [h('p', { class: 'empty' }, 'Aún sin ediciones')]));
+  for (const b of $('ed-pages').children) b.classList.toggle('edited', doc.edits.some(e => e.page === Number(b.dataset.page)));
+  showOptions();
+}
+
+/** Shows only the options that make sense for the tool in use or the selected element. */
+function showOptions() {
+  const edit = current(), type = edit?.type ?? tool;
+  const writing = !!edit && doc.editing?.edit === edit;
+  const fill = !edit && tool === 'select' && doc.widgets.length > 0;
+  document.querySelector('.ed-context').classList.toggle('has-selection', !!edit);
+  show($('ed-next-field'), fill);
+  show($('ed-erase-box'), type === 'cover' && !writing);
+  show($('ed-style'), type === 'text' || (edit?.type === 'cover' && (writing || !!edit.text)));
+  show($('ed-edit'), !!edit && edit.type !== 'image' && !writing);
+  $('ed-edit-label').textContent = edit?.type === 'cover' && !edit.text ? 'Escribir encima' : 'Cambiar texto';
+  $('ed-edit').setAttribute('aria-label', $('ed-edit-label').textContent);
+  show($('ed-delete'), !!edit);
+  $('ed-hint').textContent = writing ? 'Escribe. Con Intro terminas y con Mayús + Intro saltas de línea'
+    : edit?.type === 'text' ? 'Arrástralo para colocarlo donde quieras'
+      : edit ? 'Arrastra para moverlo; tira del círculo rojo para cambiar el tamaño'
+        : tool === 'text' ? `${TAP} en la página donde quieras escribir`
+          : tool === 'cover' ? ($('ed-erase').checked ? 'Arrastra sobre lo que quieras tapar. Se borra del archivo y la página queda como imagen' : 'Ojo: así solo se tapa a la vista; el contenido sigue dentro del archivo')
+            : fill ? 'Es un formulario: escribe en los campos azules'
+              : doc.edits.length ? `${TAP} en lo que hayas añadido para moverlo o cambiarlo` : 'Elige arriba qué quieres hacer';
 }
 
 // ── Typing on the page ──
@@ -212,14 +278,16 @@ function refreshList() {
 function editText(edit, fresh = false) {
   commitText();
   const box = boxOf(edit.id), span = box.querySelector('.edit-text > span');
-  const area = h('textarea', { value: edit.text, rows: '1', spellcheck: 'false', 'aria-label': 'Texto', placeholder: edit.type === 'cover' ? 'Reemplazo (o vacío)…' : 'Escribe aquí…' });
+  const area = h('textarea', { value: edit.text, rows: '1', spellcheck: 'false', 'aria-label': 'Texto', placeholder: 'Escribe aquí…' });
   const mirror = () => { span.textContent = `${area.value}\u200b`; };
   mirror();
   box.classList.add('editing');
   span.after(area);
   doc.editing = { edit, area, fresh, before: structuredClone(doc.edits) };
   area.addEventListener('input', mirror);
-  area.addEventListener('blur', () => { if (doc.editing?.area === area) commitText(); });
+  // Changing the size or the colour does not end the typing.
+  area.addEventListener('focus', () => { styling = false; });
+  area.addEventListener('blur', () => { if (doc.editing?.area === area && !styling) commitText(); });
   area.addEventListener('keydown', e => {
     e.stopPropagation();
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); commitText(); boxOf(edit.id)?.focus(); }
@@ -227,25 +295,31 @@ function editText(edit, fresh = false) {
   });
   area.focus();
   area.select();
+  showOptions();
 }
 
 function commitText(cancel = false) {
   const session = doc.editing;
   if (!session) return;
   doc.editing = null;
+  styling = false;
   const { edit, area, fresh, before } = session, text = area.value.replace(/\s+$/, '');
-  if (fresh && (cancel || (edit.type === 'text' && !text))) {
+  if (fresh && (cancel || !text)) {
     doc.edits = doc.edits.filter(e => e !== edit);
     doc.undo.pop();
     doc.selected = null;
     if (!doc.undo.length && !doc.formValues.size) { doc.dirty = false; setDirty('editor', false); }
-  } else if (!cancel && text !== edit.text) {
-    if (!fresh) remember(before);
-    if (!text && edit.type === 'text') doc.edits = doc.edits.filter(e => e !== edit);
-    else edit.text = text;
+  } else {
+    const was = before.find(e => e.id === edit.id);
+    if (cancel) Object.assign(edit, was);
+    else if (text !== edit.text || edit.size !== was.size || edit.color !== was.color) {
+      if (!fresh) remember(before);
+      if (!text && edit.type === 'text') { doc.edits = doc.edits.filter(e => e !== edit); doc.selected = null; }
+      else edit.text = text;
+    }
   }
   drawLayer();
-  refreshList();
+  refresh();
 }
 
 // ── Pointer and keyboard ──
@@ -254,11 +328,13 @@ function initLayer() {
   const layer = $('ed-layer');
   const point = e => { const r = layer.getBoundingClientRect(); return { x: clamp((e.clientX - r.left) / doc.scale, 0, doc.size.w), y: clamp((e.clientY - r.top) / doc.scale, 0, doc.size.h) }; };
   const editAt = e => { const id = Number(document.elementFromPoint(e.clientX, e.clientY)?.closest('.edit-box')?.dataset.id); return doc.edits.find(x => x.id === id); };
-  let drag = null, pressedEdit = false;
+  let drag = null, pressedEdit = false, finishedText = false;
 
   layer.addEventListener('pointerdown', e => {
     if (e.button !== 0 || e.target.closest('textarea')) return;
+    finishedText = !!doc.editing;
     commitText();
+    if (e.target.closest('.field')) { select(null); return; }
     const start = point(e), id = Number(e.target.closest('.edit-box')?.dataset.id);
     const edit = doc.edits.find(x => x.id === id);
     pressedEdit = !!edit;
@@ -304,15 +380,17 @@ function initLayer() {
     if (done.mode === 'cover') {
       done.draft.remove();
       const r = done.rect;
-      if (e.type === 'pointerup' && r && r.w >= 4 && r.h >= 4) editText(addEdit({ type: 'cover', ...r }), true);
-    } else if (done.moved) { remember(done.before); refreshList(); }
+      if (e.type !== 'pointerup' || !r) return;
+      if (r.w >= 4 && r.h >= 4) boxOf(addEdit({ type: 'cover', ...r }).id).focus({ preventScroll: true });
+    } else if (done.moved) { remember(done.before); refresh(); }
   };
   layer.addEventListener('pointerup', finish);
   layer.addEventListener('pointercancel', finish);
 
   // On "click" and not on "pointerdown": the text box would lose the focus as soon as it opened.
   layer.addEventListener('click', e => {
-    if (tool !== 'text' || pressedEdit || e.target !== layer) return;
+    // A click outside the text being typed only finishes it.
+    if (tool !== 'text' || pressedEdit || finishedText || e.target !== layer) return;
     const { x, y } = point(e);
     editText(addEdit({ type: 'text', x, y: Math.max(0, y - textSize() * 0.6) }), true);
   });
@@ -339,10 +417,12 @@ function initLayer() {
       if (!e.repeat) remember();
       placeWithin(edit, edit.x + by[0], edit.y + by[1], e.target);
       placeBox(e.target, edit);
-      refreshList();
+      refresh();
     } else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeEdit(edit.id); layer.focus(); }
     else if (e.key === 'Enter' && edit.type !== 'image') { e.preventDefault(); editText(edit); }
     else if (e.key === 'Escape') { select(null); layer.focus(); }
+    // Typing on a covered area writes on it.
+    else if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey && edit.type !== 'image') editText(edit);
   });
 }
 
@@ -354,22 +434,23 @@ function placeWithin(edit, x, y, box) {
 // ── Tools ──
 
 function setTool(next) {
+  commitText();
   tool = next;
   for (const b of document.querySelectorAll('[data-tool].tool-btn')) {
     b.classList.toggle('on', b.dataset.tool === tool);
     b.setAttribute('aria-pressed', b.dataset.tool === tool);
   }
   $('ed-layer').dataset.tool = tool;
-  $('ed-hint').textContent = HINTS[tool];
+  select(null);
 }
 
 function changeStyle(key, value) {
   const edit = current();
   if (!edit || edit.type === 'image' || edit[key] === value) return;
-  remember();
+  if (!doc.editing) remember(); // while typing, it is all one change
   edit[key] = value;
   placeBox(boxOf(edit.id), edit);
-  refreshList();
+  refresh();
 }
 
 /** Places a canvas in the middle of the visible part of the page. */
@@ -381,7 +462,7 @@ async function addPicture(canvas, label, width, type = 'image/png') {
   const ratio = canvas.height / canvas.width, { w: pw, h: ph } = doc.size;
   const w = Math.min(width, pw * 0.8, (ph * 0.8) / ratio), height = w * ratio;
   const view = $('ed-viewport').getBoundingClientRect(), layer = $('ed-layer').getBoundingClientRect();
-  const middle = ((Math.max(view.top, 0) + Math.min(view.bottom, innerHeight)) / 2 - layer.top) / doc.scale;
+  const middle = ((Math.max(view.top, $('ed-bar').getBoundingClientRect().bottom) + Math.min(view.bottom, innerHeight)) / 2 - layer.top) / doc.scale;
   setTool('select');
   const edit = addEdit({ type: 'image', asset, label, w, h: height, x: (pw - w) / 2, y: clamp(middle - height / 2, 0, ph - height) });
   boxOf(edit.id).focus({ preventScroll: true });
@@ -405,32 +486,79 @@ async function readFields({ bytes, password }) {
   catch (err) { console.warn('Formulario ilegible', err); return []; }
 }
 
-function showFields(fields) {
-  show($('ed-forms'), fields.length > 0);
-  doc.js.getFieldObjects().then(all => { if (all) doc.fieldIds = all instanceof Map ? all : new Map(Object.entries(all)); });
-  $('ed-forms-list').replaceChildren(...fields.map((f, i) => {
-    const id = `field-${i}`, props = { id, class: 'inp', disabled: f.readOnly, onchange: e => setField(f, e.target.value) };
-    let input;
-    if (f.kind === 'check') {
-      return h('div', { class: 'form-field' }, h('label', { for: id }, f.name),
-        h('label', { class: 'check' }, h('input', { id, type: 'checkbox', checked: f.value, disabled: f.readOnly, onchange: e => setField(f, e.target.checked) }), 'Marcado'));
-    }
-    if (f.kind === 'text') input = h(f.multiline ? 'textarea' : 'input', { ...props, maxlength: f.maxLength, value: f.value });
-    else {
-      const options = f.options.includes(f.value) || !f.value ? f.options : [f.value, ...f.options];
-      input = h('select', props, h('option', { value: '' }, '—'), options.map(o => h('option', { value: o, selected: o === f.value }, o)));
-    }
-    return h('div', { class: 'form-field' }, h('label', { for: id }, f.name), input);
-  }));
+/** Every box of the form that can be filled in, in reading order. */
+async function findWidgets() {
+  const all = await doc.js.getFieldObjects(), list = [];
+  for (const [name, boxes] of all ? (all instanceof Map ? all : Object.entries(all)) : []) {
+    const field = doc.fields.get(name);
+    if (!field || field.readOnly) continue;
+    for (const b of boxes) if (b.rect && b.page >= 0 && !b.hidden) list.push({ id: b.id, name, page: b.page + 1, rect: b.rect, on: b.exportValues });
+  }
+  return list.sort((a, b) => a.page - b.page || (Math.abs(a.rect[3] - b.rect[3]) > 6 ? b.rect[3] - a.rect[3] : a.rect[0] - b.rect[0]));
+}
+
+/** Puts a control over each box of the page, to write directly on it. */
+async function drawFields(page, view) {
+  const owner = doc, here = doc.widgets.filter(w => w.page === page.pageNumber);
+  const details = here.length ? new Map((await page.getAnnotations()).map(a => [a.id, a])) : null;
+  if (owner !== doc || page.pageNumber !== doc.page) return;
+  $('ed-fields').dataset.page = page.pageNumber;
+  $('ed-fields').replaceChildren(...here.filter(w => details.has(w.id)).map(w => fieldControl(w, details.get(w.id), view)));
+}
+
+function fieldControl(widget, details, view) {
+  const field = doc.fields.get(widget.name), value = doc.formValues.get(field.name) ?? field.value;
+  const [x1, y1] = view.convertToViewportPoint(widget.rect[0], widget.rect[1]), [x2, y2] = view.convertToViewportPoint(widget.rect[2], widget.rect[3]);
+  const width = Math.abs(x2 - x1), height = Math.abs(y2 - y1);
+  const label = details.alternativeText || field.name;
+  const props = {
+    class: 'field', dataset: { widget: widget.id }, 'aria-label': label, title: label,
+    onfocus: () => { doc.lastWidget = widget; if (doc.selected) select(null); },
+    onkeydown: e => { if (e.key === 'Enter' && !field.multiline && !e.isComposing) { e.preventDefault(); nextField(); } },
+  };
+  let input;
+  if (field.kind === 'check') input = h('input', { ...props, type: 'checkbox', checked: value, onchange: e => setField(field, e.target.checked) });
+  else if (field.kind === 'radio') input = h('input', { ...props, type: 'radio', name: `radio-${field.name}`, 'aria-label': `${label}: ${widget.on}`, checked: widget.on === value, onchange: () => setField(field, widget.on) });
+  else if (field.kind === 'text') input = h(field.multiline ? 'textarea' : 'input', { ...props, autocomplete: 'off', maxlength: field.maxLength, value, onchange: e => setField(field, e.target.value) });
+  else {
+    const options = field.options.includes(value) || !value ? field.options : [value, ...field.options];
+    input = h('select', { ...props, onchange: e => setField(field, e.target.value) }, h('option', { value: '' }, '—'), options.map(o => h('option', { value: o, selected: o === value }, o)));
+  }
+  Object.assign(input.style, {
+    left: `${Math.min(x1, x2) / view.width * 100}%`, top: `${Math.min(y1, y2) / view.height * 100}%`,
+    width: `${width / view.width * 100}%`, height: `${height / view.height * 100}%`,
+  });
+  input.style.setProperty('--pt', details.defaultAppearanceData?.fontSize || clamp(height * 0.65, 4, 12));
+  return input;
+}
+
+/** Jumps to the next box, even if it is on another page. */
+async function nextField() {
+  const list = doc.widgets, last = list.indexOf(doc.lastWidget);
+  const next = list.slice(last + 1).find(w => w.name !== doc.lastWidget?.name) ?? list[0];
+  document.activeElement?.closest?.('.field')?.blur();
+  if (tool !== 'select') setTool('select');
+  doc.lastWidget = next;
+  await goTo(next.page);
+  const control = $('ed-fields').querySelector(`[data-widget="${CSS.escape(next.id)}"]`);
+  control?.focus({ preventScroll: true });
+  control?.scrollIntoView({ block: 'center', inline: 'nearest' });
 }
 
 /** Keeps the value for when the file is saved, and shows it on the page. */
 function setField(field, value) {
   doc.formValues.set(field.name, value);
   touch();
-  for (const { id, exportValues } of doc.fieldIds.get(field.name) ?? []) {
-    const shown = field.kind === 'check' ? value : field.kind === 'radio' ? exportValues === value : value;
-    doc.js.annotationStorage.setValue(id, { value: shown });
+  for (const { id, name, on } of doc.widgets) {
+    if (name === field.name) doc.js.annotationStorage.setValue(id, { value: field.kind === 'radio' ? on === value : value });
+  }
+  // The same field can appear in several places.
+  for (const input of $('ed-fields').children) {
+    const widget = doc.widgets.find(w => w.id === input.dataset.widget);
+    if (widget.name !== field.name) continue;
+    if (field.kind === 'check') input.checked = value;
+    else if (field.kind === 'radio') input.checked = widget.on === value;
+    else input.value = value;
   }
   redraw();
 }
@@ -441,7 +569,7 @@ export function initEditor(isVisible) {
   setupDropZone('ed', load, false);
   initLayer();
   initSignature();
-  setTool('cover');
+  setTool('select');
   document.querySelectorAll('[data-tool].tool-btn').forEach(b => b.addEventListener('click', () => setTool(b.dataset.tool)));
   $('ed-prev').addEventListener('click', () => goTo(doc.page - 1));
   $('ed-next').addEventListener('click', () => goTo(doc.page + 1));
@@ -449,6 +577,14 @@ export function initEditor(isVisible) {
   $('ed-zoom-out').addEventListener('click', () => setZoom(doc.zoom / 1.25));
   $('ed-undo').addEventListener('click', undo);
   $('ed-redo').addEventListener('click', redo);
+  const resize = by => { $('ed-size').value = clamp(textSize() + by, 4, 144); changeStyle('size', textSize()); doc.editing?.area.focus(); };
+  $('ed-smaller').addEventListener('click', () => resize(-1));
+  $('ed-bigger').addEventListener('click', () => resize(1));
+  $('ed-style').addEventListener('pointerdown', () => { if (doc.editing) styling = true; });
+  $('ed-edit').addEventListener('click', () => { const edit = current(); if (edit) editText(edit); });
+  $('ed-delete').addEventListener('click', () => { if (current()) removeEdit(doc.selected); });
+  $('ed-next-field').addEventListener('click', () => nextField());
+  $('ed-erase').addEventListener('change', showOptions);
   $('ed-size').addEventListener('change', () => { $('ed-size').value = textSize(); changeStyle('size', textSize()); });
   $('ed-color').addEventListener('change', e => changeStyle('color', e.target.value));
   onClick($('ed-sign'), async () => { const canvas = await askSignature(); if (canvas) await addPicture(canvas, 'Firma', 160); }, 'Error al firmar');
@@ -467,10 +603,18 @@ export function initEditor(isVisible) {
 
   document.addEventListener('keydown', e => {
     if (!isVisible() || !doc.file || !(e.ctrlKey || e.metaKey) || document.querySelector('dialog[open]')) return;
+    if (e.key.toLowerCase() === 's') { e.preventDefault(); $('ed-save').click(); return; }
     if (e.target.matches('input:not([type=checkbox]):not([type=color]), textarea, select')) return;
     const key = e.key.toLowerCase();
     if (key === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
     else if (key === 'y') { e.preventDefault(); redo(); }
+  });
+
+  document.addEventListener('paste', e => {
+    const file = [...e.clipboardData?.files ?? []].find(f => f.type.startsWith('image/'));
+    if (!file || !isVisible() || !doc.file || document.querySelector('dialog[open]')) return;
+    e.preventDefault();
+    addImageFile(file).catch(err => reportError('Error al añadir la imagen', err));
   });
 
   let timer;

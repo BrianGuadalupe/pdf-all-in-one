@@ -39,31 +39,48 @@ export function uniqueNames(names) {
 
 const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
 
+/** Keeps the PDFs of a list, and says so when there are none. */
+export function onlyPdfs(list) {
+  const all = Array.from(list), files = all.filter(isPdf);
+  if (all.length && !files.length) toast('Eso no es un PDF. Prueba con un archivo que termine en .pdf', false);
+  return files;
+}
+
 const zones = new Map();
+let onOpen = () => {};
+/** `fn(tab)` runs just before a tool receives files, to bring it to the front. */
+export const beforeOpen = fn => { onOpen = fn; };
 
 /** A button that opens the file picker and also accepts dropped files. */
 export function setupDropZone(tab, handler, multi) {
   const zone = $(`${tab}-drop`), input = $(`${tab}-inp`);
-  const accept = list => {
-    const all = Array.from(list), files = all.filter(isPdf);
-    if (!files.length) { if (all.length) toast('Solo archivos PDF', false); return; }
-    if (!multi && files.length > 1) toast('Aquí solo se abre un PDF a la vez: se usa el primero');
-    handler(multi ? files : [files[0]]);
-  };
-  zone.addEventListener('click', () => input.click());
-  input.addEventListener('change', () => { const files = Array.from(input.files); input.value = ''; accept(files); });
-  zones.set(tab, { zone, accept });
+  const tool = { zone, multi, task: null, accept(list, task = null) {
+    const files = onlyPdfs(list);
+    if (!files.length) return;
+    if (!multi && files.length > 1) toast('Aquí se abre un PDF cada vez: uso el primero');
+    onOpen(tab);
+    handler(multi ? files : [files[0]], task);
+  } };
+  zone.addEventListener('click', () => pick(tab));
+  input.addEventListener('change', () => { const files = Array.from(input.files); input.value = ''; tool.accept(files, tool.task); });
+  zones.set(tab, tool);
 }
 
+/** Lets the person choose a file for a tool. `task` is what they want to do with it. */
+export function pick(tab, task = null) { zones.get(tab).task = task; $(`${tab}-inp`).click(); }
+export const openIn = (tab, files, task) => zones.get(tab).accept(files, task);
+export const takesMany = tab => zones.get(tab).multi;
+
 /** Files can be dropped anywhere; without this, missing the box makes the browser leave the app. */
-export function initGlobalDrop(currentTab) {
+export function initGlobalDrop(currentTab, onHomeDrop) {
   const hasFiles = e => e.dataTransfer?.types.includes('Files');
-  const mark = on => zones.get(currentTab())?.zone.classList.toggle('drag', on);
+  const mark = on => ($(`${currentTab()}-drop`))?.classList.toggle('drag', on);
   addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); mark(true); } });
   addEventListener('dragleave', e => { if (!e.relatedTarget) mark(false); });
   addEventListener('drop', e => {
     if (!hasFiles(e)) return;
     e.preventDefault(); mark(false);
-    zones.get(currentTab())?.accept(e.dataTransfer.files);
+    const tool = zones.get(currentTab());
+    if (tool) tool.accept(e.dataTransfer.files); else onHomeDrop(onlyPdfs(e.dataTransfer.files));
   });
 }

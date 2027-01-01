@@ -4,7 +4,8 @@
 
 ## Features
 
-- **Editor** — Cover or erase content, add text, signatures and images, fill form fields. Move, edit, recolor, undo and redo anything you add.
+- **Home** — Pick what you want to do (sign, fill in a form, merge…) or drop a PDF and decide afterwards. After saving, carry on with the result in another tool.
+- **Edit** — Fill in forms directly on the page, cover or erase content, add text, signatures (drawn or from a photo) and images. Move, edit, recolor, undo and redo anything you add.
 - **Pages** — Reorder, rotate and delete pages using thumbnails.
 - **Merge** — Combine multiple PDFs into one. Drag to reorder.
 - **Split** — Extract specific pages, ranges, or split every page into a ZIP.
@@ -40,7 +41,7 @@ npm test        # Playwright tests against index.html
 
 GitHub Pages serves `index.html` from `main`, so merging to `main` publishes.
 
-Built with [pdf-lib (Cantoo fork)](https://github.com/cantoo-scribe/pdf-lib), [PDF.js](https://mozilla.github.io/pdf.js/) and [JSZip](https://stuk.github.io/jszip/). Includes the [Sora](https://fonts.google.com/specimen/Sora) and Liberation Sans fonts (SIL OFL).
+Built with [pdf-lib (Cantoo fork)](https://github.com/cantoo-scribe/pdf-lib), [PDF.js](https://mozilla.github.io/pdf.js/) and [JSZip](https://stuk.github.io/jszip/). Includes the [Sora](https://fonts.google.com/specimen/Sora) and Liberation Sans fonts (SIL OFL) and [Lucide](https://lucide.dev) icons (ISC).
 
 ---
 
@@ -50,10 +51,11 @@ Built with [pdf-lib (Cantoo fork)](https://github.com/cantoo-scribe/pdf-lib), [P
 
 ## Funcionalidades
 
-- **Editor** — Tapa o borra contenido, añade texto, firmas e imágenes y rellena formularios. Mueve, edita, cambia de color, deshace y rehace todo lo que añadas.
+- **Inicio** — Elige qué quieres hacer (firmar, rellenar un formulario, unir…) o suelta un PDF y decídelo después. Al guardar puedes seguir con el resultado en otra herramienta.
+- **Editar** — Rellena formularios sobre la propia página, tapa o borra contenido, añade texto, firmas (dibujadas o de una foto) e imágenes. Mueve, edita, cambia de color, deshace y rehace todo lo que añadas.
 - **Páginas** — Reordena, gira y elimina páginas viendo sus miniaturas.
 - **Unir** — Combina varios PDFs en uno. Arrastra para reordenar.
-- **Dividir** — Extrae páginas específicas, rangos, o divide cada página en un ZIP.
+- **Separar** — Extrae páginas específicas, rangos, o divide cada página en un ZIP.
 - **Renombrar** — Renombra varios PDFs y descárgalos en un ZIP.
 
 Abre PDFs protegidos con contraseña (se guardan sin ella). Funciona con ratón, dedo y teclado.

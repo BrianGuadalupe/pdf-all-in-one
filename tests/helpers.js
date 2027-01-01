@@ -69,6 +69,8 @@ export async function drag(page, from, to) {
 export async function cover(page, from, to, text = '') {
   await page.click('[data-tool=cover].tool-btn');
   await drag(page, from, to);
+  if (!text) return;
+  await page.click('#ed-edit');
   await page.locator('.edit-box textarea').fill(text);
   await page.keyboard.press('Enter');
 }

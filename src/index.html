@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PDF Toolkit</title>
-<meta name="description" content="Edita, firma, organiza, une, divide y renombra PDFs sin que salgan de tu navegador.">
+<meta name="description" content="Firma, rellena, edita, ordena, une y separa PDF sin que salgan de tu navegador.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='6' fill='%23D63B30'/%3E%3Ctext x='14' y='18' font-family='sans-serif' font-size='10' font-weight='700' fill='%23fff' text-anchor='middle'%3EPDF%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="./styles.css">
 </head>
@@ -13,100 +13,115 @@
 
 <header>
   <div class="hdr">
-    <div class="logo">
-      <div class="logo-icon" aria-hidden="true">PDF</div>
+    <button class="logo" data-tab="home" aria-label="PDF Toolkit, ir al inicio">
+      <span class="logo-icon" aria-hidden="true">PDF</span>
       <span class="logo-text">PDF Toolkit</span>
-    </div>
+    </button>
     <nav aria-label="Herramientas">
-      <button data-tab="ed" class="on" aria-current="page"><span aria-hidden="true">✏️ </span>Editor</button>
-      <button data-tab="og"><span aria-hidden="true">📑 </span>Páginas</button>
-      <button data-tab="mg"><span aria-hidden="true">📎 </span>Unir</button>
-      <button data-tab="sp"><span aria-hidden="true">✂️ </span>Dividir</button>
-      <button data-tab="rn"><span aria-hidden="true">📝 </span>Renombrar</button>
+      <button data-tab="home"><svg data-icon="house"></svg>Inicio</button>
+      <button data-tab="ed"><svg data-icon="type"></svg>Editar</button>
+      <button data-tab="og"><svg data-icon="layout-grid"></svg>Páginas</button>
+      <button data-tab="mg"><svg data-icon="files"></svg>Unir</button>
+      <button data-tab="sp"><svg data-icon="scissors"></svg>Separar</button>
+      <button data-tab="rn"><svg data-icon="pencil-line"></svg>Renombrar</button>
     </nav>
-    <div class="hdr-badge">🔒 100% local · nada sale del navegador</div>
   </div>
 </header>
 
 <main class="shell">
 
-<!-- ─── EDITOR ─── -->
-<section id="tab-ed" class="page">
+<!-- ─── HOME ─── -->
+<section id="tab-home" class="page">
   <div class="page-h">
-    <h1>Editor de PDF</h1>
-    <p>Tapa o borra contenido, añade texto, firma e imágenes y rellena formularios.</p>
+    <h1 id="home-title">¿Qué quieres hacer?</h1>
+    <p class="private"><svg data-icon="shield-check"></svg> Tus archivos no salen de tu dispositivo: no se suben a ningún sitio.</p>
   </div>
-  <button class="drop-zone" id="ed-drop" type="button">
-    <span class="drop-zone-icon" aria-hidden="true">📄</span>
-    <strong>Arrastra un PDF aquí o haz clic para seleccionar</strong>
-    <small>Se procesa todo en tu navegador — nada se sube a ningún servidor</small>
+  <div id="home-held" class="fitem held" hidden>
+    <span class="fitem-icon"><svg data-icon="file-text"></svg></span>
+    <span class="fitem-body fitem-name" id="home-held-name"></span>
+    <button class="btn-icon" id="home-clear" aria-label="Quitar archivo"><svg data-icon="x"></svg></button>
+  </div>
+  <div id="home-tasks" class="tasks"></div>
+  <button class="drop-zone" id="home-drop" type="button">
+    <span class="when-empty">
+      <span class="drop-zone-icon"><svg data-icon="file-up"></svg></span>
+      <strong><span class="mouse">¿Ya tienes el PDF a mano? Arrástralo aquí o haz clic para elegirlo</span><span class="touch">Elegir primero el PDF</span></strong>
+      <small>Después te preguntamos qué quieres hacer con él</small>
+    </span>
+  </button>
+  <input type="file" id="home-inp" accept=".pdf,application/pdf" multiple>
+</section>
+
+<!-- ─── EDITOR ─── -->
+<section id="tab-ed" class="page" hidden>
+  <div id="ed-start">
+    <div class="page-h">
+      <h1>Editar un PDF</h1>
+      <p>Firma, rellena formularios, escribe, añade imágenes o tapa datos.</p>
+    </div>
+    <button class="drop-zone" id="ed-drop" type="button">
+    <span class="when-empty">
+      <span class="drop-zone-icon"><svg data-icon="file-up"></svg></span>
+      <strong><span class="mouse">Arrastra un PDF aquí o haz clic para elegirlo</span><span class="touch">Toca para elegir un PDF</span></strong>
+      <small>Tus archivos no salen de tu dispositivo</small>
+    </span>
   </button>
   <input type="file" id="ed-inp" accept=".pdf,application/pdf">
+    <div class="reuse" data-reuse="ed"></div>
+  </div>
   <div id="ed-work" hidden>
-    <div class="editor-grid">
-      <div class="editor-main">
-        <div class="editor-toolbar" role="toolbar" aria-label="Herramientas de edición">
-          <button class="tool-btn" data-tool="select" aria-pressed="false">🖱️ Mover</button>
-          <button class="tool-btn on" data-tool="cover" aria-pressed="true">🔲 Tapar</button>
-          <button class="tool-btn" data-tool="text" aria-pressed="false">📝 Texto</button>
-          <button class="tool-btn" id="ed-sign">✍️ Firma</button>
-          <button class="tool-btn" id="ed-image">🖼️ Imagen</button>
-          <input type="file" id="ed-image-inp" accept="image/png,image/jpeg,image/webp">
-          <div class="sep"></div>
-          <div class="tb-group">
-            <label class="tb-label" for="ed-size">Pt</label>
-            <input class="inp tb-num" id="ed-size" type="number" value="12" min="4" max="144">
-            <input class="tb-color" id="ed-color" type="color" value="#000000" aria-label="Color del texto" title="Color del texto">
-          </div>
-          <div class="tb-row">
-            <div class="editor-hint" id="ed-hint"></div>
-            <div class="tb-group">
-              <button class="btn-sq" id="ed-prev" aria-label="Página anterior">◀</button>
-              <span class="pager" id="ed-pager" aria-live="polite">1 / 1</span>
-              <button class="btn-sq" id="ed-next" aria-label="Página siguiente">▶</button>
-            </div>
-            <div class="tb-group">
-              <button class="btn-sq" id="ed-zoom-out" aria-label="Alejar">−</button>
-              <button class="btn-sq" id="ed-zoom-in" aria-label="Acercar">+</button>
-            </div>
-          </div>
+    <div class="ed-bar" id="ed-bar">
+      <div class="ed-head">
+        <button class="btn-icon" id="ed-close" aria-label="Cerrar documento" title="Cerrar documento"><svg data-icon="x"></svg></button>
+        <div class="ed-file">
+          <div class="clip strong" id="ed-filename">—</div>
+          <div class="clip side-sub" id="ed-fileinfo"></div>
         </div>
-        <div class="editor-viewport" id="ed-viewport">
-          <div class="editor-canvas-wrap">
-            <canvas id="ed-cv" aria-hidden="true"></canvas>
-            <div class="layer" id="ed-layer" tabindex="0" role="group" data-tool="cover"></div>
-          </div>
+        <button class="btn-sq" id="ed-undo" title="Deshacer (Ctrl+Z)" aria-label="Deshacer"><svg data-icon="undo-2"></svg></button>
+        <button class="btn-sq" id="ed-redo" title="Rehacer (Ctrl+Mayús+Z)" aria-label="Rehacer"><svg data-icon="redo-2"></svg></button>
+        <button class="btn btn-red" id="ed-save" title="Guardar (Ctrl+S)"><svg data-icon="download"></svg> Guardar</button>
+      </div>
+      <div class="ed-tools" role="toolbar" aria-label="Herramientas de edición">
+        <button class="tool-btn" data-tool="select" aria-pressed="false"><svg data-icon="mouse-pointer-2"></svg>Mover</button>
+        <button class="tool-btn" id="ed-sign"><svg data-icon="signature"></svg>Firmar</button>
+        <button class="tool-btn" data-tool="text" aria-pressed="false"><svg data-icon="type"></svg>Texto</button>
+        <button class="tool-btn" id="ed-image"><svg data-icon="image"></svg>Imagen</button>
+        <button class="tool-btn" data-tool="cover" aria-pressed="false"><svg data-icon="eraser"></svg>Tapar</button>
+        <input type="file" id="ed-image-inp" accept="image/png,image/jpeg,image/webp">
+      </div>
+      <div class="ed-context">
+        <div class="ed-hint" id="ed-hint" role="status"></div>
+        <button class="btn btn-out btn-s" id="ed-next-field" hidden>Siguiente campo <svg data-icon="chevron-right"></svg></button>
+        <label class="check" id="ed-erase-box" hidden>
+          <input type="checkbox" id="ed-erase" checked> <span>Borrar de verdad</span>
+        </label>
+        <div class="tb-group" id="ed-style" role="group" aria-label="Estilo del texto" hidden>
+          <button class="btn-sq" id="ed-smaller" aria-label="Letra más pequeña"><svg data-icon="minus"></svg></button>
+          <input class="inp tb-num" id="ed-size" type="number" value="12" min="4" max="144" aria-label="Tamaño de letra" title="Tamaño de letra">
+          <button class="btn-sq" id="ed-bigger" aria-label="Letra más grande"><svg data-icon="plus"></svg></button>
+          <input class="tb-color" id="ed-color" type="color" value="#000000" aria-label="Color del texto" title="Color del texto">
+        </div>
+        <button class="btn btn-out btn-s" id="ed-edit" hidden><svg data-icon="pencil-line"></svg><span id="ed-edit-label">Cambiar texto</span></button>
+        <button class="btn btn-out btn-s" id="ed-delete" aria-label="Eliminar" title="Eliminar" hidden><svg data-icon="trash-2"></svg><span>Eliminar</span></button>
+      </div>
+    </div>
+    <div class="ed-body">
+      <div class="ed-pages" id="ed-pages" role="group" aria-label="Páginas"></div>
+      <div class="editor-viewport" id="ed-viewport">
+        <div class="editor-canvas-wrap">
+          <canvas id="ed-cv" aria-hidden="true"></canvas>
+          <div class="layer" id="ed-layer" tabindex="0" role="group"><div class="fields" id="ed-fields"></div></div>
         </div>
       </div>
-      <div class="editor-side">
-        <div class="card side-card">
-          <div class="side-title" id="ed-filename">—</div>
-          <div class="side-sub" id="ed-fileinfo"></div>
-        </div>
-        <div class="card side-card">
-          <div class="side-head">
-            <span class="side-title">Ediciones <span class="side-sub" id="ed-count">(0)</span></span>
-            <span class="tb-group">
-              <button class="btn-sq" id="ed-undo" title="Deshacer (Ctrl+Z)" aria-label="Deshacer">↩</button>
-              <button class="btn-sq" id="ed-redo" title="Rehacer (Ctrl+Mayús+Z)" aria-label="Rehacer">↪</button>
-            </span>
-          </div>
-          <div id="ed-list" class="stack scroll"></div>
-        </div>
-        <div class="card side-card" id="ed-forms" hidden>
-          <div class="side-head"><span class="side-title">Campos de formulario</span></div>
-          <div id="ed-forms-list" class="stack scroll"></div>
-        </div>
-        <div class="card side-card">
-          <label class="check">
-            <input type="checkbox" id="ed-erase" checked>
-            <span>Borrar de verdad lo que tapes
-              <small>Las páginas con zonas tapadas se guardan como imagen, para que nadie pueda recuperar lo que hay debajo. Si lo desactivas, solo se tapa a la vista.</small>
-            </span>
-          </label>
-        </div>
-        <button class="btn btn-red wide" id="ed-save">💾 Guardar PDF editado</button>
-        <button class="btn btn-out wide" id="ed-close">Cerrar documento</button>
+    </div>
+    <div class="ed-foot">
+      <div class="pill">
+        <button class="btn-icon" id="ed-prev" aria-label="Página anterior"><svg data-icon="chevron-left"></svg></button>
+        <span class="pager" id="ed-pager" aria-live="polite"></span>
+        <button class="btn-icon" id="ed-next" aria-label="Página siguiente"><svg data-icon="chevron-right"></svg></button>
+        <span class="sep"></span>
+        <button class="btn-icon" id="ed-zoom-out" aria-label="Alejar" title="Alejar"><svg data-icon="zoom-out"></svg></button>
+        <button class="btn-icon" id="ed-zoom-in" aria-label="Acercar" title="Acercar"><svg data-icon="zoom-in"></svg></button>
       </div>
     </div>
   </div>
@@ -114,23 +129,29 @@
 
 <!-- ─── ORGANIZE ─── -->
 <section id="tab-og" class="page" hidden>
-  <div class="page-h">
-    <h1>Organizar páginas</h1>
-    <p>Reordena, gira y elimina páginas. Arrástralas o usa los botones.</p>
-  </div>
-  <button class="drop-zone" id="og-drop" type="button">
-    <span class="drop-zone-icon" aria-hidden="true">📑</span>
-    <strong>Arrastra un PDF aquí o haz clic para seleccionar</strong>
-    <small>Verás una miniatura de cada página</small>
+  <div id="og-start">
+    <div class="page-h">
+      <h1>Ordenar o girar páginas</h1>
+      <p>Cambia el orden, gira o elimina páginas viendo cómo queda.</p>
+    </div>
+    <button class="drop-zone" id="og-drop" type="button">
+    <span class="when-empty">
+      <span class="drop-zone-icon"><svg data-icon="file-up"></svg></span>
+      <strong><span class="mouse">Arrastra un PDF aquí o haz clic para elegirlo</span><span class="touch">Toca para elegir un PDF</span></strong>
+      <small>Verás una miniatura de cada página</small>
+    </span>
   </button>
   <input type="file" id="og-inp" accept=".pdf,application/pdf">
+    <div class="reuse" data-reuse="og"></div>
+  </div>
   <div id="og-work" hidden>
-    <div class="bottom-bar">
+    <div class="bottom-bar top">
+      <button class="btn-icon" id="og-close" aria-label="Cerrar documento" title="Cerrar documento"><svg data-icon="x"></svg></button>
       <div class="bottom-bar-info" id="og-info" aria-live="polite"></div>
-      <button class="btn btn-out" id="og-reset">Restablecer</button>
-      <button class="btn btn-out" id="og-close">Cerrar</button>
-      <button class="btn btn-red" id="og-save">💾 Guardar PDF</button>
+      <button class="btn btn-out" id="og-reset">Empezar de nuevo</button>
+      <button class="btn btn-red" id="og-save"><svg data-icon="download"></svg> Guardar</button>
     </div>
+    <p class="tip"><span class="mouse">Arrastra las páginas para cambiar el orden, o usa los botones de cada una.</span><span class="touch">Usa las flechas para cambiar el orden.</span></p>
     <ol class="pages-grid tall" id="og-grid"></ol>
   </div>
 </section>
@@ -138,20 +159,30 @@
 <!-- ─── MERGE ─── -->
 <section id="tab-mg" class="page" hidden>
   <div class="page-h">
-    <h1>Unir PDFs</h1>
-    <p>Combina varios archivos en un solo PDF. Arrastra para reordenar.</p>
+    <h1>Unir varios PDF</h1>
+    <p>Júntalos en un solo archivo, en el orden que tú elijas.</p>
   </div>
   <button class="drop-zone" id="mg-drop" type="button">
-    <span class="drop-zone-icon" aria-hidden="true">📎</span>
-    <strong>Arrastra tus PDFs aquí o haz clic para seleccionar</strong>
-    <small>Sin límite de archivos</small>
+    <span class="when-empty">
+      <span class="drop-zone-icon"><svg data-icon="files"></svg></span>
+      <strong><span class="mouse">Arrastra tus PDF aquí o haz clic para elegirlos</span><span class="touch">Toca para elegir tus PDF</span></strong>
+      <small>Puedes elegir varios a la vez</small>
+    </span>
+    <span class="when-some"><svg data-icon="plus"></svg> Añadir más PDF</span>
   </button>
   <input type="file" id="mg-inp" accept=".pdf,application/pdf" multiple>
+  <div class="reuse" data-reuse="mg"></div>
   <ol id="mg-list" class="flist"></ol>
-  <div id="mg-bar" class="bottom-bar" hidden>
-    <div class="bottom-bar-info" id="mg-count"></div>
-    <button class="btn btn-out" id="mg-clear">Limpiar</button>
-    <button class="btn btn-red" id="mg-merge">🔗 Unir PDFs</button>
+  <div id="mg-bar" hidden>
+    <label class="name-row">Nombre del archivo nuevo
+      <span class="rename-row"><input class="inp" id="mg-name" value="documento_unido" spellcheck="false"><span class="rename-ext">.pdf</span></span>
+    </label>
+    <div class="bottom-bar stick">
+      <div class="bottom-bar-info" id="mg-count"></div>
+      <button class="btn btn-out" id="mg-sort"><svg data-icon="arrow-down-a-z"></svg> Ordenar por nombre</button>
+      <button class="btn btn-out" id="mg-clear">Vaciar</button>
+      <button class="btn btn-red" id="mg-merge"><svg data-icon="files"></svg> Unir</button>
+    </div>
   </div>
   <div id="mg-progress" class="progress" hidden>
     <div class="progress-label" id="mg-prog-label" aria-live="polite"></div>
@@ -162,49 +193,54 @@
 <!-- ─── SPLIT ─── -->
 <section id="tab-sp" class="page" hidden>
   <div class="page-h">
-    <h1>Dividir PDF</h1>
-    <p>Extrae páginas específicas o divide un PDF en partes.</p>
+    <h1>Separar páginas</h1>
+    <p>Saca solo las páginas que necesites o guarda cada una en su archivo.</p>
   </div>
-  <button class="drop-zone" id="sp-drop" type="button">
-    <span class="drop-zone-icon" aria-hidden="true">✂️</span>
-    <strong>Arrastra un PDF aquí o haz clic para seleccionar</strong>
-    <small>Selecciona el PDF que quieres dividir</small>
+  <div id="sp-start">
+    <button class="drop-zone" id="sp-drop" type="button">
+    <span class="when-empty">
+      <span class="drop-zone-icon"><svg data-icon="file-up"></svg></span>
+      <strong><span class="mouse">Arrastra un PDF aquí o haz clic para elegirlo</span><span class="touch">Toca para elegir un PDF</span></strong>
+      <small>Tu archivo original no cambia</small>
+    </span>
   </button>
   <input type="file" id="sp-inp" accept=".pdf,application/pdf">
+    <div class="reuse" data-reuse="sp"></div>
+  </div>
   <div id="sp-work" hidden>
-    <div class="fitem" style="margin-top:12px">
-      <div class="fitem-icon" aria-hidden="true">📄</div>
+    <div class="fitem">
+      <div class="fitem-icon"><svg data-icon="file-text"></svg></div>
       <div class="fitem-body">
         <div class="fitem-name" id="sp-name"></div>
         <div class="fitem-meta" id="sp-meta"></div>
       </div>
-      <button class="btn-icon" id="sp-close" aria-label="Quitar archivo">✕</button>
+      <button class="btn-icon" id="sp-close" aria-label="Quitar archivo" title="Quitar archivo"><svg data-icon="x"></svg></button>
     </div>
     <div class="split-config card">
-      <div class="split-modes" role="group" aria-label="Modo de división">
-        <button class="split-mode on" data-mode="pages" aria-pressed="true">Páginas</button>
-        <button class="split-mode" data-mode="range" aria-pressed="false">Rango</button>
-        <button class="split-mode" data-mode="each" aria-pressed="false">Cada página</button>
+      <div class="split-modes" role="group" aria-label="Cómo separar">
+        <button class="split-mode on" data-mode="pages" aria-pressed="true">Elegir páginas</button>
+        <button class="split-mode" data-mode="range" aria-pressed="false">De una a otra</button>
+        <button class="split-mode" data-mode="each" aria-pressed="false">Todas sueltas</button>
       </div>
       <div id="sp-pages-ui">
-        <div class="tb-group">
-          <button class="btn-ghost" id="sp-all">Todo</button>
-          <button class="btn-ghost" id="sp-none">Ninguno</button>
-          <button class="btn-ghost" id="sp-invert">Invertir</button>
+        <div class="tb-group wrap">
           <span class="tb-label" id="sp-selected" aria-live="polite"></span>
+          <button class="btn-ghost" id="sp-all">Todas</button>
+          <button class="btn-ghost" id="sp-none">Ninguna</button>
+          <button class="btn-ghost" id="sp-invert">Las contrarias</button>
         </div>
         <div class="pages-grid" id="sp-grid"></div>
       </div>
-      <div id="sp-range-ui" class="tb-group" style="gap:8px" hidden>
-        <label class="tb-label" for="sp-from">Desde</label>
+      <div id="sp-range-ui" class="tb-group range" hidden>
+        <label for="sp-from">De la página</label>
         <input class="inp tb-num" id="sp-from" type="number" min="1" value="1">
-        <label class="tb-label" for="sp-to">Hasta</label>
+        <label for="sp-to">a la</label>
         <input class="inp tb-num" id="sp-to" type="number" min="1" value="1">
       </div>
-      <p id="sp-each-ui" class="tb-label" hidden>Se generará un ZIP con un PDF por cada página.</p>
-      <div style="margin-top:12px">
-        <button class="btn btn-red" id="sp-split">✂️ Dividir</button>
-      </div>
+      <p id="sp-each-ui" hidden>Cada página se guarda en su propio PDF. Los recibirás juntos en un archivo ZIP.</p>
+    </div>
+    <div class="bottom-bar stick">
+      <button class="btn btn-red wide" id="sp-split"><svg data-icon="scissors"></svg><span id="sp-split-label"></span></button>
     </div>
   </div>
   <div id="sp-progress" class="progress" hidden>
@@ -216,24 +252,38 @@
 <!-- ─── RENAME ─── -->
 <section id="tab-rn" class="page" hidden>
   <div class="page-h">
-    <h1>Renombrar PDFs</h1>
-    <p>Cambia el nombre de tus archivos y descárgalos.</p>
+    <h1>Cambiar el nombre</h1>
+    <p>Escribe el nombre nuevo de cada archivo. Con Intro pasas al siguiente.</p>
   </div>
   <button class="drop-zone" id="rn-drop" type="button">
-    <span class="drop-zone-icon" aria-hidden="true">📝</span>
-    <strong>Arrastra tus PDFs aquí o haz clic para seleccionar</strong>
-    <small>Renombra uno o varios archivos a la vez</small>
+    <span class="when-empty">
+      <span class="drop-zone-icon"><svg data-icon="file-up"></svg></span>
+      <strong><span class="mouse">Arrastra tus PDF aquí o haz clic para elegirlos</span><span class="touch">Toca para elegir tus PDF</span></strong>
+      <small>Puedes elegir varios a la vez</small>
+    </span>
+    <span class="when-some"><svg data-icon="plus"></svg> Añadir más PDF</span>
   </button>
   <input type="file" id="rn-inp" accept=".pdf,application/pdf" multiple>
+  <div class="reuse" data-reuse="rn"></div>
   <div id="rn-list" class="card" style="margin-top:14px" hidden></div>
-  <div id="rn-bar" class="bottom-bar" hidden>
+  <div id="rn-bar" class="bottom-bar stick" hidden>
     <div class="bottom-bar-info" id="rn-count"></div>
-    <button class="btn btn-out" id="rn-clear">Limpiar</button>
-    <button class="btn btn-red" id="rn-save">💾 Descargar</button>
+    <button class="btn btn-out" id="rn-clear">Vaciar</button>
+    <button class="btn btn-red" id="rn-save"><svg data-icon="download"></svg> Descargar</button>
   </div>
 </section>
 
 </main>
+
+<div id="saved" class="saved" role="status" hidden>
+  <span class="saved-pic"><svg data-icon="check"></svg></span>
+  <div class="saved-body">
+    <strong class="clip" id="saved-name"></strong>
+    <small id="saved-note"></small>
+    <div id="saved-next" class="saved-next" role="group" aria-label="Seguir con este PDF"></div>
+  </div>
+  <button class="btn-icon" id="saved-close" aria-label="Cerrar aviso"><svg data-icon="x"></svg></button>
+</div>
 
 <dialog id="pw-dialog" aria-labelledby="pw-title">
   <form method="dialog">
@@ -250,11 +300,16 @@
 
 <dialog id="sig-dialog" aria-labelledby="sig-title">
   <h2 id="sig-title">Dibuja tu firma</h2>
-  <p>Con el ratón o el dedo. No se guarda: desaparece al cerrar la página.</p>
+  <p>Con el ratón o con el dedo. No se guarda: desaparece al cerrar la página.</p>
   <canvas id="sig-pad"></canvas>
+  <div class="sig-other">
+    <button type="button" class="btn-ghost" id="sig-clear">Borrar y repetir</button>
+    <button type="button" class="btn-ghost" id="sig-upload"><svg data-icon="image"></svg> Usar una foto de mi firma</button>
+    <button type="button" class="btn-ghost" id="sig-last" hidden><svg data-icon="signature"></svg> Usar la de antes</button>
+    <input type="file" id="sig-inp" accept="image/png,image/jpeg,image/webp">
+  </div>
   <div class="dialog-actions">
     <button type="button" class="btn btn-out" data-close>Cancelar</button>
-    <button type="button" class="btn btn-out" id="sig-clear">Borrar</button>
     <button type="button" class="btn btn-red" id="sig-ok" disabled>Usar firma</button>
   </div>
 </dialog>

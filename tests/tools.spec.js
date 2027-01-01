@@ -77,7 +77,7 @@ test.describe('unir', () => {
     await add(app, file('a.pdf', await formPdf('ANA')), file('b.pdf', await formPdf('BEA')));
     const { bytes } = await saveWith(app, '#mg-merge');
     expect(await texts(bytes)).toEqual(['ANA', 'BEA']);
-    await expect(toastOf(app)).toContainText('texto fijo');
+    await expect(app.locator('#saved-note')).toContainText('texto fijo');
   });
 
   test('los PDFs cifrados no salen en blanco', async ({ app }) => {
@@ -117,7 +117,7 @@ test.describe('unir', () => {
 });
 
 test.describe('dividir', () => {
-  const load = async (app, pdf) => { await openTab(app, 'Dividir'); await app.setInputFiles('#sp-inp', pdf); await expect(app.locator('#sp-work')).toBeVisible(); };
+  const load = async (app, pdf) => { await openTab(app, 'Separar'); await app.setInputFiles('#sp-inp', pdf); await expect(app.locator('#sp-work')).toBeVisible(); };
 
   test('extrae las páginas elegidas viendo sus miniaturas', async ({ app }) => {
     await load(app, file('a.pdf', await textPdf('A', 'B', 'C', 'D')));
@@ -149,7 +149,7 @@ test.describe('dividir', () => {
       await app.fill('#sp-from', from);
       await app.fill('#sp-to', to);
       await app.click('#sp-split');
-      await expect(toastOf(app)).toContainText('Rango inválido');
+      await expect(toastOf(app)).toContainText('Ese tramo no existe');
       await app.locator('.toast').evaluateAll(all => all.forEach(t => t.remove()));
     }
     await app.fill('#sp-from', '2');
@@ -205,6 +205,7 @@ test('la política de seguridad bloquea cualquier conexión', async ({ page }) =
 test('soltar un archivo fuera del recuadro también lo abre', async ({ app }) => {
   const bytes = [...await textPdf('A')];
   const data = await app.evaluateHandle(b => { const t = new DataTransfer(); t.items.add(new File([new Uint8Array(b)], 'a.pdf', { type: 'application/pdf' })); return t; }, bytes);
+  await openTab(app, 'Editar');
   await app.dispatchEvent('header', 'drop', { dataTransfer: data });
   await expect(app.locator('#ed-filename')).toHaveText('a.pdf');
 });

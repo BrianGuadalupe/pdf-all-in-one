@@ -1,5 +1,6 @@
-import { $, h, onClick, progress, reportError, show, toast } from '../lib/dom.js';
-import { download, fmtSize, plural, setupDropZone } from '../lib/files.js';
+import { $, h, icon, onClick, progress, reportError, show, toast } from '../lib/dom.js';
+import { baseName, fmtSize, plural, safeName, setupDropZone } from '../lib/files.js';
+import { deliver } from '../lib/work.js';
 import { mergeDocs } from '../lib/document.js';
 import { makeSortable, move } from '../lib/reorder.js';
 import { CancelledError, closeDoc, openFile, renderPage } from '../lib/viewer.js';
@@ -8,19 +9,21 @@ let items = [];
 let reading = Promise.resolve();
 
 function render() {
+  $('mg-drop').classList.toggle('compact', items.length > 0);
+  show($('mg-sort'), items.length > 2);
   show($('mg-bar'), items.length > 0);
   const pages = items.reduce((sum, i) => sum + (i.pages ?? 0), 0);
   $('mg-count').textContent = `${plural(items.length, 'archivo', 'archivos')} · ${plural(pages, 'página', 'páginas')}`;
   $('mg-list').replaceChildren(...items.map((item, i) => h('li', { class: `fitem ${item.error ? 'bad' : ''}`, draggable: 'true' },
-    h('div', { class: 'fitem-thumb' }, item.thumb ?? '📄'),
+    h('div', { class: 'fitem-thumb' }, item.thumb ?? icon('file-text')),
     h('div', { class: 'fitem-body' },
       h('div', { class: 'fitem-name' }, item.file.name),
       h('div', { class: 'fitem-meta' }, h('span', {}, fmtSize(item.file.size)),
         h('span', {}, item.error ?? (item.pages ? `${item.pages} pág` : 'Leyendo…')))),
     h('div', { class: 'fitem-actions' },
-      h('button', { class: 'btn-sq', 'aria-label': `Subir ${item.file.name}`, disabled: i === 0, onclick: () => shift(item, -1) }, '▲'),
-      h('button', { class: 'btn-sq', 'aria-label': `Bajar ${item.file.name}`, disabled: i === items.length - 1, onclick: () => shift(item, 1) }, '▼'),
-      h('button', { class: 'btn-icon', 'aria-label': `Quitar ${item.file.name}`, onclick: () => remove(item) }, '✕')))));
+      h('button', { class: 'btn-sq', 'aria-label': `Subir ${item.file.name}`, disabled: i === 0, onclick: () => shift(item, -1) }, icon('arrow-up')),
+      h('button', { class: 'btn-sq', 'aria-label': `Bajar ${item.file.name}`, disabled: i === items.length - 1, onclick: () => shift(item, 1) }, icon('arrow-down')),
+      h('button', { class: 'btn-icon', 'aria-label': `Quitar ${item.file.name}`, onclick: () => remove(item) }, icon('x'))))));
 }
 
 function shift(item, by) {
@@ -62,7 +65,7 @@ function add(files) {
 
 async function merge() {
   await reading;
-  if (items.length < 2) { toast('Añade al menos 2 archivos', false); return; }
+  if (items.length < 2) { toast('Añade al menos otro PDF para poder unirlos', false); return; }
   const bad = items.filter(i => i.error);
   if (bad.length) { toast(`Quita antes ${bad.map(i => `«${i.file.name}»`).join(', ')}: no se puede leer`, false); return; }
   const bar = progress('mg'), list = [...items];
@@ -71,14 +74,14 @@ async function merge() {
       list.map(i => async () => ({ bytes: new Uint8Array(await i.file.arrayBuffer()), password: i.password })),
       i => bar.set(`${list[i].file.name} (${i + 1}/${list.length})`, (i / list.length) * 95));
     bar.done();
-    download(bytes, 'documento_unido.pdf');
-    toast(`PDF unido · ${fmtSize(bytes.length)}${flattened ? ' · los formularios quedan como texto fijo' : ''}`);
+    deliver(bytes, `${safeName(baseName($('mg-name').value.trim()) || 'documento_unido')}.pdf`, { from: 'mg', note: flattened ? 'Los formularios quedan como texto fijo' : '' });
   } catch (err) { bar.hide(); throw err; }
 }
 
 export function initMerge() {
   setupDropZone('mg', add, true);
   makeSortable($('mg-list'), (from, to) => { move(items, from, to); render(); });
+  $('mg-sort').addEventListener('click', () => { items.sort((a, b) => a.file.name.localeCompare(b.file.name, 'es', { numeric: true })); render(); });
   $('mg-clear').addEventListener('click', () => { items = []; render(); });
   onClick($('mg-merge'), merge, 'Error al unir');
 }
