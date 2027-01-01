@@ -1,3 +1,4 @@
+import { createServer } from 'node:http';
 import { degrees } from '@cantoo/pdf-lib';
 import { expect } from '@playwright/test';
 import { file, INDEX, ink, makePdf, readPdf, saveWith, textPdf } from './helpers.js';
@@ -99,11 +100,9 @@ test('se puede parar, y una descarga estropeada se dice y no se guarda', async (
 
   await page.evaluate(() => caches.delete('pdf-toolkit-reader'));
   site.files.set(engine, good.subarray(0, 5000));
-  await page.route(/reader\/engine/, route => route.fulfill({ body: good.subarray(0, 5000) }));
   await page.click('#le-read');
   await expect(page.locator('.toast-err')).toContainText('incompleta');
-  await page.unroute(/reader\/engine/);
-  await page.route(/reader\/engine/, route => route.fulfill({ body: good }));
+  site.files.set(engine, good);
   expect(await readText(page)).toContain('950 euros');
 });
 
@@ -125,6 +124,21 @@ test('una página sin texto lo dice', async ({ page, site }) => {
   await page.click('#le-read');
   await expect(page.locator('#le-title')).toHaveText('No he encontrado texto', { timeout: 45_000 });
   await expect(page.locator('#le-save')).toBeHidden();
+});
+
+test('desde la página web tampoco puede conectar con otros sitios', async ({ page, site }) => {
+  const reached = [], other = createServer((req, res) => { reached.push(req.url); res.end(); });
+  await new Promise(done => other.listen(0, 'localhost', done));
+  await page.goto(site.url);
+  const result = await page.evaluate(async url => {
+    new Image().src = `${url}/b`;
+    navigator.sendBeacon(`${url}/c`);
+    return fetch(`${url}/a`, { mode: 'no-cors' }).then(() => 'conectado', () => 'bloqueado');
+  }, `http://localhost:${other.address().port}`);
+  await page.waitForTimeout(500);
+  other.close();
+  expect(result).toBe('bloqueado');
+  expect(reached).toEqual([]);
 });
 
 test('abierta como archivo explica que hace falta la página web', async ({ page }) => {

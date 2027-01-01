@@ -24,7 +24,8 @@ async function get({ path, hash }, onBytes, signal) {
   const saved = await store(), known = await saved?.match(path);
   if (known) return known.arrayBuffer();
   let response;
-  try { response = await fetch(path, { signal }); } catch (err) { if (signal.aborted) throw new CancelledError(); throw new Error('hace falta conexión la primera vez, para descargar el lector', { cause: err }); }
+  // Kept in the store below once checked: the browser must not keep a damaged copy.
+  try { response = await fetch(path, { signal, cache: 'no-store' }); } catch (err) { if (signal.aborted) throw new CancelledError(); throw new Error('hace falta conexión la primera vez, para descargar el lector', { cause: err }); }
   if (response.status === 404) throw new Error('esta versión del lector ya no está disponible. Actualiza la app');
   if (!response.ok) throw new Error(`no se ha podido descargar el lector (${response.status})`);
   const parts = [];

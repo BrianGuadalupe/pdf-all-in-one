@@ -1,3 +1,4 @@
+import './lib/lockdown.js'; // before anything else
 import { $, initDialogs, initIcons, show } from './lib/dom.js';
 import { initApp } from './lib/app.js';
 import { beforeOpen, initGlobalDrop } from './lib/files.js';
