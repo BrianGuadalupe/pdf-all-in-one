@@ -208,5 +208,15 @@ test('una línea sola aprovecha el margen antes de estrecharse', async ({ app })
   await fix(app, 'CORTA', 'CORTA CORTA CORTA');
   const { width } = await line(app, 'CORTA CORTA CORTA').boundingBox();
   const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
-  near(width / pixelsPerPoint, font.widthOfTextAtSize('CORTA CORTA CORTA', 20), 2);
+  near(width / pixelsPerPoint, [...'CORTA CORTA CORTA'].reduce((sum, c) => sum + font.widthOfTextAtSize(c, 20), 0), 2);
+});
+
+test('con una letra parecida, lo que sigue queda justo detrás', async ({ app }) => {
+  await openInEditor(app, file('a.pdf', await rawPdf('BT /F1 20 Tf 100 700 Td (con fin) Tj ET')));
+  await fix(app, 'con fin', 'AVAVAVAVAV fin');
+  const [{ items }] = await readPdf((await saveWith(app, SAVE)).bytes);
+  const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
+  const expected = 100 + [...'AVAVAVAVAV '].reduce((sum, c) => sum + font.widthOfTextAtSize(c, 20), 0);
+  const last = items.at(-1), offset = font.widthOfTextAtSize(last.str.slice(0, last.str.indexOf('fin')), 20);
+  near(last.x + offset, expected, 0.5);
 });

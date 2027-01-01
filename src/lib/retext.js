@@ -328,7 +328,8 @@ export class PageText {
       let width = 0, code = '';
       if (other) {
         code = `[${other.encodeText(added)}]`;
-        width = other.widthOfTextAtSize(added, 1) * state.size * state.th + [...added].length * state.tc * state.th + (other === cache.liberation ? 0 : added.split(' ').length - 1) * state.tw * state.th;
+        // Letter by letter: measured together, they would include a kerning that is not written.
+        width = [...added].reduce((sum, c) => sum + other.widthOfTextAtSize(c, 1), 0) * state.size * state.th + [...added].length * state.tc * state.th + (other === cache.liberation ? 0 : added.split(' ').length - 1) * state.tw * state.th;
       } else if (added) {
         for (const c of added) {
           const letter = font.letters.get(c);
