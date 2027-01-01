@@ -15,7 +15,7 @@ async function worker() {
 /** Writes them in reader/ and returns { name: { path, hash, size } }. `pack` joins several files in one. */
 export async function makeReader(pack) {
   const parts = { engine: pack([['worker', await worker()], ['wasm', join(CORE, 'tesseract-core-simd-lstm.wasm')]]) };
-  for (const lang of ['spa', 'eng']) parts[lang] = readFileSync(resolve(`node_modules/@tesseract.js-data/${lang}/4.0.0_best_int/${lang}.traineddata.gz`));
+  parts.letters = readFileSync(resolve('node_modules/@tesseract.js-data/spa/4.0.0_best_int/spa.traineddata.gz'));
   const files = {};
   for (const [name, body] of Object.entries(parts)) {
     const hash = createHash('sha256').update(body).digest('hex');

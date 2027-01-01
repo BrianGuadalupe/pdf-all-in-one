@@ -5,7 +5,6 @@ import { fromPack } from './assets.js';
 import { CancelledError } from './viewer.js';
 
 const STORE = 'pdf-toolkit-reader';
-export const LANGUAGES = { spa: 'Español', eng: 'Inglés' };
 /** Opened from disk there is no site to download it from. */
 export const canRead = ['https:', 'http:'].includes(location.protocol);
 
@@ -13,10 +12,10 @@ export const canRead = ['https:', 'http:'].includes(location.protocol);
 const store = async () => { try { return await caches.open(STORE); } catch { return null; } };
 
 /** Bytes still to be downloaded. */
-export async function toDownload(lang) {
+export async function toDownload() {
   const saved = await store();
   let size = 0;
-  for (const { path, size: bytes } of [files.engine, files[lang]]) if (!(await saved?.match(path))) size += bytes;
+  for (const { path, size: bytes } of Object.values(files)) if (!(await saved?.match(path))) size += bytes;
   return size;
 }
 
@@ -56,12 +55,12 @@ export class Reader {
   #workers = []; #waiting = new Map(); #id = 0;
 
   /** `count` is how many pages will be read at the same time. `onProgress(share)` goes from 0 to 1 while downloading. */
-  static async open(lang, { count, onProgress, signal }) {
+  static async open({ count, onProgress, signal }) {
     if (!WebAssembly.validate(MODERN)) throw new Error('tu navegador es demasiado antiguo para leer escaneos');
-    const total = await toDownload(lang);
+    const total = await toDownload();
     let done = 0;
     const onBytes = n => { done += n; onProgress(done / total); };
-    const [engine, data] = await Promise.all([get(files.engine, onBytes, signal), get(files[lang], onBytes, signal)]);
+    const [engine, data] = await Promise.all([get(files.engine, onBytes, signal), get(files.letters, onBytes, signal)]);
     forgetOld().catch(() => {});
     const part = fromPack(await gunzip(engine)), wasm = part('wasm').buffer, model = await gunzip(data), reader = new Reader();
     if (signal.aborted) throw new CancelledError();
@@ -72,7 +71,7 @@ export class Reader {
       worker.onmessage = ({ data: { id, result, error } }) => { const w = reader.#waiting.get(id); reader.#waiting.delete(id); entry.busy--; if (error) w?.reject(new Error(error)); else w?.resolve(result); };
       worker.onerror = () => reader.#fail(new Error('el navegador ha detenido el lector'));
       reader.#workers.push(entry);
-      return reader.#ask(entry, { start: { wasm, data: model, lang } });
+      return reader.#ask(entry, { start: { wasm, data: model } });
     }));
     URL.revokeObjectURL(url);
     return reader;
@@ -85,7 +84,7 @@ export class Reader {
   }
 
   /** The words in a picture. `scanned` cleans it up first. */
-  read({ data, width, height }, scanned) {
+  async read({ data, width, height }, scanned) {
     const free = this.#workers.reduce((a, b) => (b.busy < a.busy ? b : a));
     return this.#ask(free, { page: { rgba: data.buffer, w: width, h: height, scanned } }, [data.buffer]);
   }

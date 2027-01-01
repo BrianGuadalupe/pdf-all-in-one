@@ -23,7 +23,6 @@
       <button data-tab="og"><svg data-icon="layout-grid"></svg>Páginas</button>
       <button data-tab="mg"><svg data-icon="files"></svg>Unir</button>
       <button data-tab="sp"><svg data-icon="scissors"></svg>Separar</button>
-      <button data-tab="le"><svg data-icon="scan-text"></svg>Leer</button>
       <button data-tab="rn"><svg data-icon="pencil-line"></svg>Renombrar</button>
     </nav>
   </div>
@@ -110,9 +109,6 @@
         <button class="btn btn-out btn-s" id="ed-next-field" hidden>Siguiente campo <svg data-icon="chevron-right"></svg></button>
         <label class="check" id="ed-erase-box" hidden>
           <input type="checkbox" id="ed-erase" checked> <span>Borrar de verdad</span>
-        </label>
-        <label class="check" id="ed-whole-box" hidden>
-          <input type="checkbox" id="ed-whole" checked> <span>Párrafos enteros</span>
         </label>
         <div class="tb-group" id="ed-style" role="group" aria-label="Estilo del texto" hidden>
           <button class="btn-sq" id="ed-smaller" aria-label="Letra más pequeña"><svg data-icon="minus"></svg></button>
@@ -271,8 +267,8 @@
 <!-- ─── READ ─── -->
 <section id="tab-le" class="page" hidden>
   <div class="page-h">
-    <h1>Leer un escaneo</h1>
-    <p>Saca el texto de un documento escaneado, para copiarlo o para poder buscar en el PDF.</p>
+    <h1>Copiar el texto</h1>
+    <p>De cualquier PDF, también si es un escaneo o una foto.</p>
   </div>
   <div id="le-start">
     <button class="drop-zone" id="le-drop" type="button">
@@ -294,10 +290,9 @@
       </div>
       <button class="btn-icon" id="le-close" aria-label="Quitar archivo" title="Quitar archivo"><svg data-icon="x"></svg></button>
     </div>
-    <div id="le-setup" class="card read-card">
-      <div class="tb-group"><label for="le-lang">Idioma del documento</label> <select class="inp" id="le-lang"></select></div>
+    <div id="le-setup" class="card read-card" hidden>
       <p id="le-note"></p>
-      <button class="btn btn-red wide" id="le-read"><svg data-icon="scan-text"></svg> Leer el texto</button>
+      <button class="btn btn-red wide" id="le-read"><svg data-icon="scan-text"></svg> Volver a intentarlo</button>
     </div>
     <div id="le-progress" class="progress" hidden>
       <div class="progress-label" id="le-prog-label" aria-live="polite"></div>
@@ -309,11 +304,10 @@
       <p id="le-help"></p>
       <textarea class="inp" id="le-text" rows="14" aria-label="Texto del documento" spellcheck="false"></textarea>
       <div class="read-actions">
-        <button class="btn btn-red" id="le-save"><svg data-icon="download"></svg> Guardar PDF con texto</button>
-        <button class="btn btn-out" id="le-copy"><svg data-icon="copy"></svg> Copiar texto</button>
-        <button class="btn btn-out" id="le-txt"><svg data-icon="file-text"></svg> Guardar como texto</button>
+        <button class="btn btn-red" id="le-copy"><svg data-icon="copy"></svg> Copiar texto</button>
+        <button class="btn btn-out" id="le-save"><svg data-icon="download"></svg> Guardar PDF con texto</button>
       </div>
-      <p id="le-save-note">El PDF se ve igual que antes, pero podrás buscar en él y copiar su texto.</p>
+      <p id="le-save-note">El PDF guardado se ve igual, y en cualquier programa podrás buscar en él y copiar su texto.</p>
     </div>
   </div>
 </section>

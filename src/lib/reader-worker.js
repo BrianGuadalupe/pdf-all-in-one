@@ -6,11 +6,14 @@ import { enlarge, removeSpecks, toGrey, whitenPaper } from './scan.js';
 const LONG_SIDE = 3500;
 let api, module;
 
-async function start({ wasm, data, lang }) {
+/** The Spanish one also reads English just as well. */
+const LANGUAGE = 'spa';
+
+async function start({ wasm, data }) {
   module = await TesseractCore({ wasmBinary: wasm, print() {}, printErr() {} });
-  module.FS.writeFile(`./${lang}.traineddata`, new Uint8Array(data));
+  module.FS.writeFile(`./${LANGUAGE}.traineddata`, new Uint8Array(data));
   api = new module.TessBaseAPI();
-  if (api.Init(null, lang, 1)) throw new Error('no se ha podido preparar el lector');
+  if (api.Init(null, LANGUAGE, 1)) throw new Error('no se ha podido preparar el lector');
 }
 
 /** Returns the words: { text, sure (0-100), x0, y0, x1, y1 (shares of the picture), block, par, line }. */

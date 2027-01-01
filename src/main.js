@@ -12,7 +12,7 @@ import { initRead } from './tabs/read.js';
 import { initRename } from './tabs/rename.js';
 
 // Each tool has its own address, so the browser's Back button goes back instead of leaving the app.
-const ROUTES = { home: '', ed: 'editar', og: 'paginas', mg: 'unir', sp: 'separar', le: 'leer', rn: 'renombrar' };
+const ROUTES = { home: '', ed: 'editar', og: 'paginas', mg: 'unir', sp: 'separar', le: 'copiar', rn: 'renombrar' };
 let current = 'home';
 
 function display(tab) {

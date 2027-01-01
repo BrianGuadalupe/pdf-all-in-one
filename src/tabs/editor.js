@@ -4,6 +4,8 @@ import { deliver, hideSaved, remember as offerFile } from '../lib/work.js';
 import { loadDoc } from '../lib/document.js';
 import { applyEdits, COVER_PADDING, describeField } from '../lib/edits.js';
 import { PageText } from '../lib/retext.js';
+import { canRead } from '../lib/reader.js';
+import { ScanText, isScanKey } from '../lib/scantext.js';
 import { closeDoc, openBytes, openFile, renderPage, Thumbnails, WITH_FORM_VALUES } from '../lib/viewer.js';
 import { askSignature, initSignature } from './signature.js';
 
@@ -56,6 +58,7 @@ function startTask(task) {
 function close() {
   renderTask?.cancel();
   doc.thumbs?.close();
+  doc.scan?.close();
   closeDoc(doc.js);
   closeDoc(doc.view?.js);
   doc.assets.forEach(a => URL.revokeObjectURL(a.url));
@@ -265,7 +268,6 @@ function showOptions() {
   document.querySelector('.ed-context').classList.toggle('has-selection', !!edit);
   show($('ed-next-field'), fill);
   show($('ed-erase-box'), type === 'cover' && !writing);
-  show($('ed-whole-box'), type === 'fix' && !!doc.hasBlocks && !doc.garbled && !doc.fixing);
   show($('ed-style'), type === 'text' || (edit?.type === 'cover' && (writing || !!edit.text)));
   show($('ed-edit'), !!edit && edit.type !== 'image' && !writing);
   $('ed-edit-label').textContent = edit?.type === 'cover' && !edit.text ? 'Escribir encima' : 'Cambiar texto';
@@ -275,7 +277,7 @@ function showOptions() {
     : edit?.type === 'text' ? 'Arrástralo para colocarlo donde quieras'
       : edit ? 'Arrastra para moverlo; tira del círculo rojo para cambiar el tamaño'
         : tool === 'text' ? `${TAP} en la página donde quieras escribir`
-          : tool === 'fix' ? (doc.garbled ? 'Este PDF no guarda qué letras son estas y no se pueden corregir. Usa «Tapar» y escribe encima' : doc.noLines ? 'Aquí no hay texto que cambiar: puede ser un escaneo. Usa «Tapar» y escribe encima' : `${TAP} en el texto que quieras cambiar`)
+          : tool === 'fix' ? (doc.reading ?? (doc.picture === 'no' ? 'Esta página es una imagen. Para cambiar su texto, abre la app desde su página web. Aquí puedes usar «Tapar»' : doc.noLines ? 'No encuentro texto en esta página. Puedes añadirlo con «Escribir»' : `${TAP} en el texto que quieras cambiar`))
           : tool === 'cover' ? ($('ed-erase').checked ? 'Arrastra sobre lo que quieras tapar. Se borra del archivo y la página queda como imagen' : 'Ojo: así solo se tapa a la vista; el contenido sigue dentro del archivo')
             : fill ? 'Es un formulario: escribe en los campos azules'
               : doc.edits.length ? `${TAP} en lo que hayas añadido para moverlo o cambiarlo` : 'Elige arriba qué quieres hacer';
@@ -338,12 +340,25 @@ function commitText(cancel = false) {
 async function showLines() {
   const target = doc, page = doc.page;
   target.text ??= new PageText(target);
-  const edited = new Set(doc.edits.filter(e => e.type === 'line' && e.page === page).map(e => e.key));
-  const { units: lines, garbled } = await target.text.units(page, $('ed-whole').checked, edited);
-  if (target !== doc || page !== doc.page || tool !== 'fix' || doc.fixing) return;
+  const { units: written, garbled } = await target.text.units(page);
+  const here = () => target === doc && page === doc.page && tool === 'fix';
+  let lines = written;
+  doc.picture = doc.reading = null;
+  // The text may be in a picture: it is read without the person having to know.
+  if (here() && await (target.scan ??= new ScanText(target.js)).needed(page, written.reduce((n, l) => n + l.text.length, 0), garbled) && here()) {
+    target.picture = canRead ? 'read' : 'no';
+    if (canRead) {
+      const tell = text => { if (here()) { target.reading = text; showOptions(); } };
+      tell('Preparando el texto de esta página…');
+      try {
+        await target.scan.read(page, written.flatMap(l => l.lines ?? [l]), share => tell(share < 1 ? `Preparando el texto, solo la primera vez… ${Math.round(share * 100)} %` : 'Preparando el texto de esta página…'));
+        lines = [...written, ...await target.scan.units(page)];
+      } catch (err) { if (here()) { target.picture = 'failed'; reportError('No se ha podido leer el texto de esta página', err); } }
+      if (here()) target.reading = null;
+    }
+  }
+  if (!here() || doc.fixing) return;
   doc.noLines = !lines.length;
-  doc.garbled = garbled;
-  doc.hasBlocks ||= lines.some(l => l.lines?.length > 1);
   const { w, h: height } = doc.size;
   $('ed-lines').replaceChildren(...lines.map(line => {
     const edit = lineEdit(line), box = (edit && doc.lineBoxes.get(edit.id)) ?? line, text = edit?.text ?? line.text;
@@ -407,6 +422,15 @@ function finishLine(cancel = false) {
   refresh();
 }
 
+/** The changes in the text of the PDF, and then the ones in its pictures. */
+async function writeLines(target, edits) {
+  const scanned = edits.filter(e => isScanKey(e.key)), written = edits.filter(e => !isScanKey(e.key));
+  const first = written.length ? await target.text.write(written) : { bytes: target.bytes, password: target.password, boxes: new Map() };
+  if (!scanned.length) return first;
+  const second = await target.scan.write(first.bytes, first.password ?? '', scanned);
+  return { bytes: second.bytes, boxes: new Map([...first.boxes, ...second.boxes]) };
+}
+
 /** Writes the changed lines in a copy of the PDF, which is what is shown and saved from then on. */
 function applyLines() {
   const target = doc, edits = structuredClone(doc.edits.filter(e => e.type === 'line'));
@@ -420,7 +444,7 @@ function applyLines() {
     let view = null, result = null;
     try {
       if (edits.length) {
-        result = await target.text.write(edits);
+        result = await writeLines(target, edits);
         view = { js: await openBytes(result.bytes), bytes: result.bytes, password: '' };
         for (const [name, value] of target.formValues) paintField(view.js, target.fields.get(name), value);
       }
@@ -715,7 +739,6 @@ export function initEditor(isVisible) {
   $('ed-delete').addEventListener('click', () => { if (current()) removeEdit(doc.selected); });
   $('ed-next-field').addEventListener('click', () => nextField());
   $('ed-erase').addEventListener('change', showOptions);
-  $('ed-whole').addEventListener('change', () => { commitText(); showLines().catch(err => reportError('Error al leer el texto', err)); });
   $('ed-size').addEventListener('change', () => { $('ed-size').value = textSize(); changeStyle('size', textSize()); });
   $('ed-color').addEventListener('change', e => changeStyle('color', e.target.value));
   onClick($('ed-sign'), async () => { const canvas = await askSignature(); if (canvas) await addPicture(canvas, 'Firma', 160); }, 'Error al firmar');

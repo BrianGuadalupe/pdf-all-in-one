@@ -1,24 +1,30 @@
 // What to do with the pages of a scan: see which ones have to be read, join their words and add them to the PDF.
 import { PDFNumber, PDFOperator, StandardFonts } from '@cantoo/pdf-lib';
 import { loadDoc, saveClean } from './document.js';
-import { renderPage, pageFacts } from './viewer.js';
+import { paintPicture, pageFacts } from './viewer.js';
 
-/** Long side of the picture of a page, in points. Enlarging what was scanned with less only wastes time. */
-const SMALLEST = 1650, LARGEST = 3500;
 /** Below this, what has been read is more likely a stain than a word. */
 const SURE = 35;
 
-/** The text of a page if the PDF has it, or a picture of it to be read. */
+/** Whether a page has its own text, or it has to be read from its picture. */
 export async function lookAt(js, number) {
   const page = await js.getPage(number), facts = await pageFacts(page);
-  if (!facts.garbled && facts.letters >= (facts.pictureScale > 0.9 ? 150 : 20)) return { text: facts.text };
-  const { width, height } = page.getViewport({ scale: 1 }), long = Math.max(width, height);
-  const wanted = facts.pictureScale > 0.9 && !facts.garbled ? Math.min(Math.max(facts.pictureScale * long, SMALLEST), LARGEST) : LARGEST;
-  const canvas = document.createElement('canvas');
-  await renderPage(page, canvas, { scale: wanted / long }).promise;
-  const image = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
-  canvas.width = canvas.height = 0;
-  return { image, scanned: facts.pictureScale > 0.9, viewport: page.getViewport({ scale: 1 }) };
+  return { page, facts, text: !facts.garbled && facts.letters >= (facts.pictureScale > 0.9 ? 150 : 20) ? facts.text : undefined };
+}
+
+/** Reads a page, turning it if it was scanned sideways or upside down. Everything returned is seen from the side it is read. */
+export async function readUpright(reader, page, facts) {
+  let best = null;
+  for (const turn of [0, 90, 270, 180]) {
+    const { canvas, k, scanned, viewport } = await paintPicture(page, facts, (page.rotate + turn) % 360), { width, height } = canvas;
+    const picture = canvas.getContext('2d').getImageData(0, 0, width, height);
+    canvas.width = canvas.height = 0;
+    const words = await reader.read({ data: picture.data.slice(), width, height }, scanned), letters = sure => words.reduce((n, w) => n + (w.sure >= sure ? w.text.length : 0), 0);
+    const good = letters(75);
+    if (!best || good > best.good) best = { words, picture, k, viewport, good };
+    if (good > 0.6 * letters(0) && good >= 12) break;
+  }
+  return best;
 }
 
 /** Lines of words, in paragraphs. */

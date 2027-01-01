@@ -199,7 +199,7 @@ test('una letra imposible avisa y no cambia nada', async ({ app }) => {
 test('un escaneo explica que no hay texto que corregir', async ({ app }) => {
   await openInEditor(app, file('a.pdf', await makePdf(d => d.addPage([600, 800]).drawRectangle({ x: 50, y: 50, width: 100, height: 100 }))));
   await app.click('[data-tool=fix].tool-btn');
-  await expect(app.locator('#ed-hint')).toContainText('escaneo');
+  await expect(app.locator('#ed-hint')).toContainText('abre la app desde su página web');
 });
 
 test('una línea sola aprovecha el margen antes de estrecharse', async ({ app }) => {

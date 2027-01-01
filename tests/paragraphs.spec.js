@@ -113,19 +113,6 @@ test('dos frases sueltas, una debajo de otra, no son un párrafo', async ({ app 
   await expect(app.locator('.line')).toHaveCount(2);
 });
 
-test('se puede ir línea a línea, y lo ya cambiado se mantiene', async ({ app }) => {
-  await openInEditor(app, file('a.pdf', await raw(LEFT)));
-  await app.click('[data-tool=fix].tool-btn');
-  await expect(app.locator('.line')).toHaveCount(2);
-  await app.getByLabel('Párrafos enteros').uncheck();
-  await expect(app.locator('.line')).toHaveCount(4);
-  await change(app, /^Cambiar: la calle/, 'Mayor', 'Menor');
-  await app.getByLabel('Párrafos enteros').check();
-  await expect(app.locator('.line')).toHaveCount(4);
-  await app.click('#ed-undo');
-  await expect(app.locator('.line')).toHaveCount(2);
-});
-
 test('una línea sola sigue en la de abajo cuando no cabe', async ({ app }) => {
   await openInEditor(app, file('a.pdf', await raw('BT /F1 12 Tf 60 700 Td (Una frase suelta en mitad de la hoja.) Tj ET')));
   await change(app, /^Cambiar: Una frase/, 'hoja.', 'hoja que ahora es bastante mas larga porque alguien ha querido explicar todo con mucho detalle y sin dejarse nada.');
@@ -157,5 +144,5 @@ test('explica por qué no se puede corregir si el PDF no dice qué letras usa', 
   });
   await openInEditor(app, file('a.pdf', pdf));
   await app.click('[data-tool=fix].tool-btn');
-  await expect(app.locator('#ed-hint')).toContainText('no guarda qué letras son');
+  await expect(app.locator('#ed-hint')).toContainText('abre la app desde su página web');
 });

@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
-import { degrees } from '@cantoo/pdf-lib';
+import { degrees, PDFName, StandardFonts } from '@cantoo/pdf-lib';
 import { expect } from '@playwright/test';
-import { file, INDEX, ink, makePdf, readPdf, saveWith, textPdf } from './helpers.js';
+import { file, INDEX, ink, makePdf, openInEditor, PDFDocument, readPdf, saveWith, textPdf } from './helpers.js';
 import { test } from './site.js';
 
 test.setTimeout(60_000);
@@ -26,12 +26,10 @@ async function scan(page, { turn = false, lines = LINES } = {}) {
   });
 }
 async function open(page, site, pdf) {
-  await page.goto(`${site.url}#leer`);
+  await page.goto(`${site.url}#copiar`);
   await page.setInputFiles('#le-inp', file('escaneo.pdf', typeof pdf === 'function' ? await pdf() : pdf));
-  await expect(page.locator('#le-setup')).toBeVisible();
 }
 async function readText(page) {
-  await page.click('#le-read');
   await expect(page.locator('#le-result')).toBeVisible({ timeout: 45_000 });
   return page.locator('#le-text').inputValue();
 }
@@ -42,7 +40,6 @@ test('lee un escaneo y guarda el PDF con su texto, que se ve igual', async ({ pa
   page.on('console', m => { if (/Content Security Policy/i.test(m.text())) problems.push(m.text()); });
   let pdf;
   await open(page, site, async () => (pdf = await scan(page)));
-  await expect(page.locator('#le-note')).toContainText('La primera vez se descarga');
   const text = await readText(page);
   expect(text).toContain('CONTRATO DE ALQUILER');
   expect(text).toContain('la calle Mayor por un plazo de cinco años.');
@@ -70,15 +67,15 @@ test('en una página girada el texto queda sobre sus letras', async ({ page, sit
 test('después de la primera vez lee sin conexión', async ({ page, site }) => {
   await open(page, site, () => scan(page));
   await readText(page);
-  const pdf = await scan(page);
+  const pdf = await scan(page), before = site.asked.length;
   page.on('dialog', d => d.accept());
   await page.goto(site.url);
   await expect(page.locator('#home-app')).toBeVisible();
   await site.close();
   await page.reload();
   await page.setInputFiles('#le-inp', file('otro.pdf', pdf));
-  await expect(page.locator('#le-note')).not.toContainText('descarga');
   expect(await readText(page)).toContain('950 euros');
+  expect(site.asked.slice(before).filter(p => p.startsWith('reader/'))).toEqual([]);
 });
 
 test('si el PDF ya tiene texto lo da sin descargar nada', async ({ page, site }) => {
@@ -93,7 +90,6 @@ test('si el PDF ya tiene texto lo da sin descargar nada', async ({ page, site })
 test('se puede parar, y una descarga estropeada se dice y no se guarda', async ({ page, site }) => {
   const engine = [...site.files.keys()].find(p => p.includes('engine')), good = site.files.get(engine);
   await open(page, site, () => scan(page));
-  await page.click('#le-read');
   await page.click('#le-stop');
   await expect(page.locator('#le-setup')).toBeVisible();
   await expect(page.locator('.toast-err')).toHaveCount(0);
@@ -103,12 +99,12 @@ test('se puede parar, y una descarga estropeada se dice y no se guarda', async (
   await page.click('#le-read');
   await expect(page.locator('.toast-err')).toContainText('incompleta');
   site.files.set(engine, good);
+  await page.click('#le-read');
   expect(await readText(page)).toContain('950 euros');
 });
 
 test('cerrar el documento a mitad de lectura no da errores', async ({ page, site }) => {
   await open(page, site, () => scan(page));
-  await page.click('#le-read');
   await page.waitForTimeout(150);
   await page.click('#le-close');
   await expect(page.locator('#le-start')).toBeVisible();
@@ -121,7 +117,6 @@ test('cerrar el documento a mitad de lectura no da errores', async ({ page, site
 
 test('una página sin texto lo dice', async ({ page, site }) => {
   await open(page, site, () => scan(page, { lines: [] }));
-  await page.click('#le-read');
   await expect(page.locator('#le-title')).toHaveText('No he encontrado texto', { timeout: 45_000 });
   await expect(page.locator('#le-save')).toBeHidden();
 });
@@ -141,9 +136,106 @@ test('desde la página web tampoco puede conectar con otros sitios', async ({ pa
   expect(reached).toEqual([]);
 });
 
-test('abierta como archivo explica que hace falta la página web', async ({ page }) => {
+test('abierta como archivo copia el texto, y explica que un escaneo necesita la página web', async ({ page }) => {
   await page.goto(INDEX);
-  await page.setInputFiles('#le-inp', file('a.pdf', await textPdf('Hola')));
+  const pdf = await scan(page);
+  await page.setInputFiles('#le-inp', file('a.pdf', await textPdf('Hola, este es un documento con su texto')));
+  expect(await readText(page)).toContain('Hola');
+  await page.setInputFiles('#le-inp', file('b.pdf', pdf));
   await expect(page.locator('#le-note')).toContainText('desde su página web');
-  await expect(page.locator('#le-read')).toBeDisabled();
+  await expect(page.locator('#le-read')).toBeHidden();
+  await page.setInputFiles('#ed-inp', file('b.pdf', pdf));
+  await page.click('[data-tool=fix].tool-btn');
+  await expect(page.locator('#ed-hint')).toContainText('desde su página web');
+});
+
+test.describe('Corregir en un escaneo', () => {
+  const CUT = [60, 105, 400, 66]; // what is above the text that changes, in points
+  async function change(page, site, pdf, text, from, to) {
+    await page.goto(site.url);
+    await openInEditor(page, file('escaneo.pdf', typeof pdf === 'function' ? await pdf() : pdf));
+    await page.click('[data-tool=fix].tool-btn');
+    await fixText(page, text, from, to);
+  }
+  async function fixText(page, text, from, to) {
+    await page.locator('.line').and(page.getByRole('button', { name: text })).click({ timeout: 45_000 });
+    const area = page.locator('.line-input');
+    await area.fill((await area.inputValue()).replace(from, to));
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.editor-canvas-wrap.busy')).toHaveCount(0);
+  }
+  /** What can be read in the saved file, as a picture. */
+  async function readBack(page, site, bytes) {
+    await page.goto('about:blank');
+    await open(page, site, bytes);
+    return (await readText(page)).replace(/\s+/g, ' ');
+  }
+  test.beforeEach(({ page }) => { page.on('dialog', d => d.accept()); });
+
+  test('cambia el importe sin tocar lo demás', async ({ page, site }) => {
+    const problems = [];
+    page.on('pageerror', e => problems.push(e.message));
+    page.on('console', m => { if (/Content Security Policy/i.test(m.text())) problems.push(m.text()); });
+    let pdf;
+    await change(page, site, async () => (pdf = await scan(page)), /^Cambiar: El precio/, '950', '1.275');
+    const { bytes } = await saveWith(page, '#ed-save'), [out] = await readPdf(bytes);
+    expect(out.text).toBe('1.275');
+    expect(await ink(bytes, 1, CUT)).toBe(await ink(pdf, 1, CUT));
+    const text = await readBack(page, site, bytes);
+    expect(text).toContain('El precio es de 1.275 euros al mes');
+    expect(text).not.toContain('950');
+    expect(problems).toEqual([]);
+  });
+
+  test('el texto pasa a la línea siguiente y las palabras que se mueven siguen siendo las de la imagen', async ({ page, site }) => {
+    await change(page, site, () => scan(page), /^Cambiar: El arrendador/, 'la vivienda', 'la vivienda y el garaje');
+    const { bytes } = await saveWith(page, '#ed-save'), [out] = await readPdf(bytes);
+    expect(out.text.replace(/\s+/g, ' ')).toBe('y el garaje');
+    expect(await readBack(page, site, bytes)).toContain('El arrendador cede la vivienda y el garaje de la calle Mayor por un plazo de cinco años.');
+  });
+
+  test('en una página girada', async ({ page, site }) => {
+    await change(page, site, () => scan(page, { turn: true }), /^Cambiar: El precio/, '950', '800');
+    const { bytes } = await saveWith(page, '#ed-save'), [out] = await readPdf(bytes);
+    expect(out.items[0].upright).toBe(true);
+    expect(await readBack(page, site, bytes)).toContain('El precio es de 800 euros al mes');
+  });
+
+  test('un escaneo de lado se lee y se corrige sin tener que girarlo', async ({ page, site }) => {
+    const sideways = async () => {
+      const doc = await PDFDocument.load(await scan(page, { turn: true }));
+      doc.getPage(0).setRotation(degrees(0));
+      return doc.save();
+    };
+    await change(page, site, sideways, /^Cambiar: El precio/, '950', '640');
+    const { bytes } = await saveWith(page, '#ed-save');
+    expect(await readBack(page, site, bytes)).toContain('El precio es de 640 euros al mes');
+  });
+
+  test('deshacer lo deja como estaba, y dos cambios se guardan juntos', async ({ page, site }) => {
+    await change(page, site, () => scan(page), /^Cambiar: CONTRATO/, 'ALQUILER', 'VENTA');
+    const pixels = () => page.locator('#ed-cv').evaluate(c => c.toDataURL()), changed = await pixels();
+    await page.click('#ed-undo');
+    await expect(page.locator('.editor-canvas-wrap.busy')).toHaveCount(0);
+    expect(await pixels()).not.toBe(changed);
+    await page.click('#ed-redo');
+    await expect(page.locator('.editor-canvas-wrap.busy')).toHaveCount(0);
+    expect(await pixels()).toBe(changed);
+    await fixText(page, /^Cambiar: El precio/, '950', '700');
+    const { bytes } = await saveWith(page, '#ed-save'), [out] = await readPdf(bytes);
+    expect(out.text).toContain('VENTA');
+    expect(out.text).toContain('700');
+  });
+
+  test('un PDF que no dice qué letras usa se corrige igual', async ({ page, site }) => {
+    const pdf = await makePdf(async doc => {
+      const sheet = doc.addPage([595, 842]), font = await doc.embedFont(StandardFonts.Helvetica);
+      LINES.forEach((l, i) => sheet.drawText(l, { x: 72, y: 722 - i * 24, size: 14, font }));
+      await doc.flush();
+      doc.context.lookup(font.ref).set(PDFName.of('ToUnicode'), doc.context.register(doc.context.flateStream(`/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /X def 1 begincodespacerange <00> <ff> endcodespacerange 1 beginbfrange <20> <ff> <e020> endbfrange endcmap end end`)));
+    });
+    await change(page, site, pdf, /^Cambiar: El precio/, '950', '825');
+    const { bytes } = await saveWith(page, '#ed-save');
+    expect(await readBack(page, site, bytes)).toContain('El precio es de 825 euros al mes');
+  });
 });

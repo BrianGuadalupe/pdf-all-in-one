@@ -259,7 +259,7 @@ const STANDARD = {
 };
 
 /** A font like the original one, for letters it does not have. */
-async function similarFont(doc, cache, font, text) {
+export async function similarFont(doc, cache, font, text) {
   const name = STANDARD[font.mono ? 'mono' : font.serif ? 'serif' : 'sans'][(font.bold ? 1 : 0) + (font.italic ? 2 : 0)];
   cache[name] ??= await doc.embedFont(StandardFonts[name]);
   const known = new Set(cache[name].getCharacterSet());
@@ -283,7 +283,7 @@ function compare(line, text) {
 }
 
 /** Width a line can take without reaching what is at its right, or the margin of the page. */
-function roomFor(line, { lines, pageWidth }) {
+export function roomFor(line, { lines, pageWidth }) {
   const beside = lines.filter(l => l !== line && l.x > line.x + line.w * 0.5 && l.y < line.y + line.h * 0.8 && l.y + l.h * 0.8 > line.y);
   const end = beside.length ? Math.min(...beside.map(l => l.x)) - line.size * 0.5 : Math.max(pageWidth - Math.min(...lines.map(l => l.x)), ...lines.map(l => l.x + l.w));
   return Math.max(end - line.x, line.w);
@@ -292,7 +292,7 @@ function roomFor(line, { lines, pageWidth }) {
 const mark = (g, change) => { for (const one of [g, ...(g.twins ?? [])]) if (one.show) { change(one); one.show.changed = true; } };
 
 /** How far down the text of a block can go: to what is written below, or to the margin of the page. */
-function bottomFor(block, { lines, pageHeight }) {
+export function bottomFor(block, { lines, pageHeight }) {
   const last = block.lines.at(-1), below = lines.filter(l => !block.lines.includes(l) && l.base > last.base + 0.3 * last.size && l.x < Math.max(block.right, block.x + block.w) && l.x + l.w > block.x);
   return Math.min(pageHeight - 2 * block.size, ...below.map(l => l.base - 0.8 * l.size));
 }
@@ -314,19 +314,15 @@ export class PageText {
   }
 
   /**
-   * What can be changed: paragraphs, or single lines if not `whole`. What is already changed (`keys`) stays as it was taken.
+   * The paragraphs that can be changed.
    * A page is `garbled` when the PDF does not say which letters are most of the ones it draws.
    */
-  async units(page, whole, keys) {
+  async units(page) {
     const { lines, garbled } = await this.#read(page);
-    const units = findBlocks(lines).flatMap(block => {
-      const together = keys.has(block.key) || (whole && !block.lines.some(l => keys.has(l.key)));
-      return together ? [block] : block.lines;
-    });
-    return { units, garbled };
+    return { units: findBlocks(lines), garbled };
   }
 
-  /** Returns the PDF with the lines changed. `edits` is a list of { id, page, key, text }. */
+  /** Returns the PDF with its text changed. `edits` is a list of { id, page, key, text }. */
   async write(edits) {
     const doc = await loadDoc(this.#bytes, this.#password), cache = {}, read = new Map(), boxes = new Map();
     const open = async page => {
@@ -369,9 +365,9 @@ export class PageText {
     for (const edit of edits) {
       const page = read.get(edit.page);
       page.blocks ??= findBlocks(page.lines);
-      const block = page.blocks.find(b => b.key === edit.key), line = block?.lines[0] ?? page.lines.find(l => l.key === edit.key);
+      const block = page.blocks.find(b => b.key === edit.key), line = block?.lines[0];
       if (!line) throw new Error('no se encuentra el texto en la página');
-      if (block?.lines.length > 1 || /\n/.test(edit.text)) { boxes.set(edit.id, await this.#paragraph(block, edit, page, lettersFor)); continue; }
+      if (block.lines.length > 1 || /\n/.test(edit.text)) { boxes.set(edit.id, await this.#paragraph(block, edit, page, lettersFor)); continue; }
       const text = clean(edit.text).replace(/\s+/g, ' ').trim(), { letters } = line, big = g => g.show && g.size > SMALL * line.size;
       let { start, end, added } = compare(line, text);
       const model = letters.slice(start, end).find(g => big(g) && g.ch !== ' ') ?? letters.slice(0, start).findLast(big) ?? letters.slice(end).find(big);
@@ -404,7 +400,7 @@ export class PageText {
       const right = end < letters.length ? letters.at(-1).sx + letters.at(-1).sw + shift : added ? begin + width * scale : begin;
       const needed = right - line.x, room = roomFor(line, page);
       // Too long for its place: it goes on in the next line, if there is room for one.
-      if (block && needed * NARROWEST > room && line.base + block.pitch + 0.25 * line.size <= bottomFor(block, page)) {
+      if (needed * NARROWEST > room && line.base + block.pitch + 0.25 * line.size <= bottomFor(block, page)) {
         boxes.set(edit.id, await this.#paragraph({ ...block, right: line.x + room }, edit, page, lettersFor));
         continue;
       }

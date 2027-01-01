@@ -121,6 +121,8 @@ export async function glyphRuns(js, pageNumber) {
   return { transform, width, height, runs: argsArray.filter((_, i) => fnArray[i] === pdfjs.OPS.showText).map(a => a[0]) };
 }
 
+const PAINTS = new Set(['constructPath', 'paintImageXObject', 'paintImageMaskXObject', 'paintInlineImageXObject', 'paintImageXObjectRepeat', 'paintImageMaskXObjectRepeat', 'paintImageMaskXObjectGroup', 'paintInlineImageXObjectGroup', 'showText'].map(n => pdfjs.OPS[n]));
+
 /** What a page is made of: its text, whether its letters are known, and the sharpness of its pictures (in points of the picture for each one of the page). */
 export async function pageFacts(page) {
   const { items } = await page.getTextContent(), { OPS } = pdfjs;
@@ -134,5 +136,17 @@ export async function pageFacts(page) {
     else if (fn === OPS.paintImageMaskXObject || fn === OPS.paintInlineImageXObject) points += args[0].width * args[0].height;
   });
   const { width, height } = page.getViewport({ scale: 1 });
-  return { text, letters: letters.length, garbled: strange > letters.length / 3, pictureScale: Math.sqrt(points / (width * height)) };
+  return { text, letters: letters.length, garbled: strange > letters.length / 3, painted: fnArray.some(fn => PAINTS.has(fn)), pictureScale: Math.sqrt(points / (width * height)) };
+}
+
+/** Long side of the picture of a page, in points. Enlarging what was scanned with less only wastes time. */
+const SMALLEST = 1650, LARGEST = 3500;
+
+/** A page as a picture to be read, with `k` points of the picture for each one of the page. `scanned` if it was already one. */
+export async function paintPicture(page, facts, rotation = page.rotate) {
+  const { pictureScale, garbled } = facts, viewport = page.getViewport({ scale: 1, rotation }), { width, height } = viewport, long = Math.max(width, height);
+  const scanned = pictureScale > 0.9, side = scanned && !garbled ? Math.min(Math.max(pictureScale * long, SMALLEST), LARGEST) : LARGEST;
+  const canvas = document.createElement('canvas');
+  await renderPage(page, canvas, { scale: side / long, rotation, annotationMode: pdfjs.AnnotationMode.DISABLE }).promise;
+  return { canvas, k: canvas.width / width, scanned, viewport };
 }

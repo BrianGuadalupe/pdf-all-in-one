@@ -5,11 +5,11 @@
 ## Features
 
 - **Home** — Pick what you want to do (sign, fill in a form, merge…) or drop a PDF and decide afterwards. After saving, carry on with the result in another tool.
-- **Edit** — Change the text the PDF already has, whole paragraphs or single lines, with its own font when possible: words flow to the next line as needed. Fill in forms directly on the page, cover or erase content, add text, signatures (drawn or from a photo) and images. Move, edit, recolor, undo and redo anything you add.
+- **Edit** — Change the text the PDF already has, with its own font when possible: words flow to the next line as needed. It also works in scans and photos. Fill in forms directly on the page, cover or erase content, add text, signatures (drawn or from a photo) and images. Move, edit, recolor, undo and redo anything you add.
 - **Pages** — Reorder, rotate and delete pages using thumbnails.
 - **Merge** — Combine multiple PDFs into one. Drag to reorder.
 - **Split** — Extract specific pages, ranges, or split every page into a ZIP.
-- **Read** — Get the text of a scanned PDF (Spanish or English): copy it, or save the same PDF with text you can search and select.
+- **Copy text** — From any PDF, also scans and photos (Spanish or English): copy it, or save the same PDF with text you can search and select.
 - **Rename** — Rename many PDFs and download them as a ZIP.
 
 Opens password-protected PDFs (files are saved without the password). Works with mouse, touch and keyboard.
@@ -28,8 +28,8 @@ You can also download `index.html` and open it in any modern browser: it is a si
 
 ## Known limits
 
-- Correcting text moves only the paragraph you change, not what is below it: if the new text does not fit, lines are squeezed a little and the app warns you. Text in scanned pages, PDFs that do not say which letters they use, text turned sideways and scripts such as Arabic or Hindi cannot be corrected. To hide private data use Cover, not Correct.
-- Reading scans can make mistakes, above all with names, numbers and poor pictures, and does not understand handwriting. Turn sideways pages first.
+- Correcting text moves only the paragraph you change, not what is below it: if the new text does not fit, lines are squeezed a little and the app warns you. In scans, and in PDFs that do not say which letters they use, what you change goes in a similar font over the picture, and the old text stays underneath. Text turned sideways and scripts such as Arabic or Hindi cannot be corrected. To hide private data use Cover, not Correct.
+- Reading scans can make mistakes, above all with names, numbers and poor pictures, and does not understand handwriting.
 - Merging and "every page" splitting turn form fields into fixed text, and bookmarks are not kept.
 - Editing a digitally signed PDF invalidates its signature.
 
@@ -57,11 +57,11 @@ Built with [pdf-lib (Cantoo fork)](https://github.com/cantoo-scribe/pdf-lib), [P
 ## Funcionalidades
 
 - **Inicio** — Elige qué quieres hacer (firmar, rellenar un formulario, unir…) o suelta un PDF y decídelo después. Al guardar puedes seguir con el resultado en otra herramienta.
-- **Editar** — Corrige el texto que ya tiene el PDF, por párrafos enteros o línea a línea, con su misma letra cuando se puede: las palabras pasan a la línea siguiente si hace falta. Rellena formularios sobre la propia página, tapa o borra contenido, añade texto, firmas (dibujadas o de una foto) e imágenes. Mueve, edita, cambia de color, deshace y rehace todo lo que añadas.
+- **Editar** — Corrige el texto que ya tiene el PDF, con su misma letra cuando se puede: las palabras pasan a la línea siguiente si hace falta. También en escaneos y fotos. Rellena formularios sobre la propia página, tapa o borra contenido, añade texto, firmas (dibujadas o de una foto) e imágenes. Mueve, edita, cambia de color, deshace y rehace todo lo que añadas.
 - **Páginas** — Reordena, gira y elimina páginas viendo sus miniaturas.
 - **Unir** — Combina varios PDFs en uno. Arrastra para reordenar.
 - **Separar** — Extrae páginas específicas, rangos, o divide cada página en un ZIP.
-- **Leer** — Saca el texto de un PDF escaneado (en español o en inglés): cópialo o guarda el mismo PDF con texto que se puede buscar y seleccionar.
+- **Copiar el texto** — De cualquier PDF, también escaneos y fotos (en español o en inglés): cópialo o guarda el mismo PDF con texto que se puede buscar y seleccionar.
 - **Renombrar** — Renombra varios PDFs y descárgalos en un ZIP.
 
 Abre PDFs protegidos con contraseña (se guardan sin ella). Funciona con ratón, dedo y teclado.
@@ -80,8 +80,8 @@ También puedes descargar `index.html` y abrirlo en cualquier navegador moderno:
 
 ## Límites conocidos
 
-- Al corregir solo se mueve el párrafo que cambias, no lo que hay debajo: si el texto nuevo no cabe, las líneas se aprietan un poco y la app te avisa. No se pueden corregir páginas escaneadas, PDF que no dicen qué letras usan, texto de lado ni escrituras como el árabe o el hindi. Para ocultar datos privados usa Tapar, no Corregir.
-- Al leer escaneos puede haber fallos, sobre todo en nombres, números e imágenes malas, y no entiende la letra a mano. Las páginas de lado hay que girarlas antes.
+- Al corregir solo se mueve el párrafo que cambias, no lo que hay debajo: si el texto nuevo no cabe, las líneas se aprietan un poco y la app te avisa. En los escaneos, y en los PDF que no dicen qué letras usan, lo que cambias va con una letra parecida encima de la imagen, y el texto antiguo sigue debajo. No se puede corregir texto de lado ni escrituras como el árabe o el hindi. Para ocultar datos privados usa Tapar, no Corregir.
+- Al leer escaneos puede haber fallos, sobre todo en nombres, números e imágenes malas, y no entiende la letra a mano.
 - Al unir, o al dividir "cada página", los formularios quedan como texto fijo y no se conservan los marcadores.
 - Editar un PDF con firma digital invalida esa firma.
 
