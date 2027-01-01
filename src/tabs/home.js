@@ -4,6 +4,7 @@ import { onlyPdfs, openIn, pick, plural, takesMany } from '../lib/files.js';
 const TASKS = [
   { tab: 'ed', task: 'sign', pic: 'signature', title: 'Firmar', text: 'Dibuja tu firma y colócala donde quieras' },
   { tab: 'ed', task: 'fill', pic: 'text-cursor-input', title: 'Rellenar un formulario', text: 'Escribe directamente sobre los campos' },
+  { tab: 'ed', task: 'fix', pic: 'text-cursor', title: 'Corregir el texto', text: 'Cambia palabras o números que ya están en el PDF' },
   { tab: 'ed', task: 'text', pic: 'type', title: 'Añadir texto o imágenes', text: 'Escribe donde quieras o pon una foto o un sello' },
   { tab: 'ed', task: 'cover', pic: 'eraser', title: 'Tapar datos', text: 'Borra para siempre un DNI, un importe…' },
   { tab: 'mg', pic: 'files', title: 'Unir varios PDF', text: 'Júntalos en uno, en el orden que elijas' },

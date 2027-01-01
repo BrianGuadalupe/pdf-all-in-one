@@ -112,3 +112,11 @@ export class Thumbnails {
   }
   close() { this.#closed = true; this.#observer.disconnect(); this.#queue = []; }
 }
+
+/** The letters of a page, one list for each instruction that writes text, and how the page is seen. */
+export async function glyphRuns(js, pageNumber) {
+  const page = await js.getPage(pageNumber);
+  const { fnArray, argsArray } = await page.getOperatorList({ annotationMode: pdfjs.AnnotationMode.DISABLE });
+  const { transform, width } = page.getViewport({ scale: 1 });
+  return { transform, width, runs: argsArray.filter((_, i) => fnArray[i] === pdfjs.OPS.showText).map(a => a[0]) };
+}

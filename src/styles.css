@@ -391,9 +391,23 @@ nav button { display: flex; align-items: center; gap: 6px; }
 select.field option { color: #000; }
 .field[type=checkbox], .field[type=radio], select.field { cursor: pointer; }
 .field[type=radio] { border-radius: 50%; }
-.layer[data-tool=cover] .field { pointer-events: none; }
+.layer[data-tool=cover] .field, .layer[data-tool=fix] .field { pointer-events: none; }
+
+/* ═══ TEXT OF THE PDF ═══ */
+.line { position: absolute; pointer-events: auto; padding: 0; cursor: text; border: none; border-radius: 2px; background: rgba(214,59,48,0.07); box-shadow: 0 1px 0 rgba(214,59,48,0.45); transition: background var(--t); }
+.line:hover { background: rgba(214,59,48,0.18); }
+.line.changed { background: rgba(45,143,95,0.12); box-shadow: 0 1px 0 var(--green); }
+.line-input {
+  position: absolute; z-index: 5; pointer-events: auto; max-width: 100%; padding: 2px 4px; margin: -3px 0 0 -5px; border: none; border-radius: 4px; outline: 2px solid var(--red);
+  background: #fff; color: #000; line-height: 1.25; resize: none; overflow: hidden; box-shadow: var(--sh-l); user-select: text;
+}
+.editor-canvas-wrap.busy { cursor: progress; }
+.editor-canvas-wrap.busy .layer { pointer-events: none; }
+.editor-canvas-wrap.busy::after { content: ''; position: absolute; inset: 0 0 auto; height: 3px; background: var(--red); animation: pulse 0.8s ease infinite alternate; }
+@keyframes pulse { from { opacity: 0.2; } to { opacity: 1; } }
 
 /* ═══ RESPONSIVE ═══ */
+@media (min-width: 900px) { .tasks { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 900px) { .ed-pages { display: none; } }
 @media (max-width: 768px) {
   .hdr { gap: 6px; padding: 0 10px; }
@@ -407,8 +421,8 @@ select.field option { color: #000; }
   .drop-zone { padding: 28px 16px; }
   .tasks { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .task { padding: 12px; }
-  .ed-tools { gap: 4px; padding: 0 6px 6px; }
-  .tool-btn { flex-direction: column; gap: 2px; font-size: 12.5px; min-height: 50px; }
+  .ed-tools { gap: 3px; padding: 0 6px 6px; }
+  .tool-btn { flex-direction: column; gap: 2px; padding: 6px 0; font-size: 12px; min-height: 50px; }
   .ed-head { padding: 6px; }
   .ed-context.has-selection .ed-hint { display: none; }
   .ed-context .btn-s { min-height: 36px; }

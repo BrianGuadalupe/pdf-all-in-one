@@ -3,14 +3,15 @@ import { baseName, fmtSize, plural, setupDropZone } from '../lib/files.js';
 import { deliver, hideSaved, remember as offerFile } from '../lib/work.js';
 import { loadDoc } from '../lib/document.js';
 import { applyEdits, COVER_PADDING, describeField } from '../lib/edits.js';
-import { closeDoc, openFile, renderPage, Thumbnails, WITH_FORM_VALUES } from '../lib/viewer.js';
+import { PageText } from '../lib/retext.js';
+import { closeDoc, openBytes, openFile, renderPage, Thumbnails, WITH_FORM_VALUES } from '../lib/viewer.js';
 import { askSignature, initSignature } from './signature.js';
 
 const TAP = matchMedia('(pointer: coarse)').matches ? 'Toca' : 'Haz clic';
 const NAMES = { cover: 'Zona tapada', text: 'Texto', image: 'Imagen' };
 
 // Positions and sizes are in points, measured from the top left corner of the page as seen on screen.
-const blank = () => ({ file: null, page: 1, total: 0, zoom: 1, scale: 1, size: { w: 0, h: 0 }, edits: [], selected: null, editing: null, undo: [], redo: [], formValues: new Map(), fields: new Map(), widgets: [], lastWidget: null, assets: new Map() });
+const blank = () => ({ file: null, page: 1, total: 0, zoom: 1, scale: 1, size: { w: 0, h: 0 }, edits: [], selected: null, editing: null, undo: [], redo: [], formValues: new Map(), fields: new Map(), widgets: [], lastWidget: null, view: null, text: null, textKey: '[]', building: Promise.resolve(true), lineBoxes: new Map(), fixing: null, assets: new Map() });
 let doc = blank(), tool = 'select', nextId = 1, renderTask = null, styling = false;
 
 const current = () => doc.edits.find(e => e.id === doc.selected);
@@ -45,7 +46,7 @@ async function load([file], task) {
 /** What the person chose on the home screen. */
 function startTask(task) {
   if (task === 'sign') $('ed-sign').click();
-  else if (task === 'text' || task === 'cover') setTool(task);
+  else if (['text', 'cover', 'fix'].includes(task)) setTool(task);
   else if (task === 'fill') {
     if (doc.widgets.length) nextField();
     else { setTool('text'); toast('Este PDF no tiene campos para rellenar, pero puedes escribir donde quieras'); }
@@ -56,6 +57,7 @@ function close() {
   renderTask?.cancel();
   doc.thumbs?.close();
   closeDoc(doc.js);
+  closeDoc(doc.view?.js);
   doc.assets.forEach(a => URL.revokeObjectURL(a.url));
   doc = blank();
   setDirty('editor', false);
@@ -70,8 +72,9 @@ const touch = () => { doc.dirty = true; setDirty('editor', true); hideSaved(); }
 async function save() {
   document.activeElement?.closest?.('.field')?.blur(); // the value is stored on leaving the field
   commitText();
-  const { js, bytes, password, edits, assets, formValues } = doc;
   const target = doc;
+  if (!await target.building) return; // it has already said why
+  const { edits, assets, formValues } = target, { js, bytes, password } = target.view ?? target;
   const erase = $('ed-erase').checked, covered = edits.some(e => e.type === 'cover');
   const out = await applyEdits({ js, bytes, password, edits, assets, formValues, erase });
   deliver(out, `${baseName(target.file.name)}_editado.pdf`, { from: 'ed', note: !covered ? ''
@@ -91,7 +94,7 @@ async function drawPage() {
   const target = doc;
   if (!target.js) return;
   renderTask?.cancel();
-  const page = await target.js.getPage(target.page);
+  const page = await (target.view?.js ?? target.js).getPage(target.page);
   if (target !== doc || page.pageNumber !== doc.page) return;
   const view = page.getViewport({ scale: 1 }), room = roomFor($('ed-viewport'));
   if (room <= 0) return; // hidden tab: drawn again when shown
@@ -121,6 +124,8 @@ async function drawPage() {
   $('ed-layer').style.setProperty('--s', doc.scale);
   if ($('ed-fields').dataset.page !== String(doc.page)) await drawFields(page, view);
   if (target !== doc || page.pageNumber !== doc.page) return;
+  if (tool === 'fix' && !doc.fixing) await showLines();
+  if (target !== doc || page.pageNumber !== doc.page) return;
   // A redraw (window resized, form filled in) must not close the text being typed.
   if (doc.editing) doc.edits.forEach(e => { const box = boxOf(e.id); if (box) placeBox(box, e); });
   else drawLayer();
@@ -147,12 +152,13 @@ const removeBoxes = () => $('ed-layer').querySelectorAll('.edit-box').forEach(b 
 
 function drawLayer() {
   removeBoxes();
-  $('ed-layer').append(...doc.edits.filter(e => e.page === doc.page).map(makeBox));
+  $('ed-layer').append(...doc.edits.filter(e => e.page === doc.page && e.type !== 'line').map(makeBox));
 }
 
 function clearLayer() {
   removeBoxes();
   $('ed-fields').replaceChildren();
+  $('ed-lines').replaceChildren();
   delete $('ed-fields').dataset.page;
 }
 
@@ -217,6 +223,7 @@ function travel(from, to) {
   touch();
   drawLayer();
   refresh();
+  applyLines();
 }
 const undo = () => travel(doc.undo, doc.redo);
 const redo = () => travel(doc.redo, doc.undo);
@@ -263,10 +270,11 @@ function showOptions() {
   $('ed-edit-label').textContent = edit?.type === 'cover' && !edit.text ? 'Escribir encima' : 'Cambiar texto';
   $('ed-edit').setAttribute('aria-label', $('ed-edit-label').textContent);
   show($('ed-delete'), !!edit);
-  $('ed-hint').textContent = writing ? 'Escribe. Con Intro terminas y con Mayús + Intro saltas de línea'
+  $('ed-hint').textContent = doc.fixing ? 'Cambia lo que quieras. Con Intro terminas; si lo dejas vacío, se elimina' : writing ? 'Escribe. Con Intro terminas y con Mayús + Intro saltas de línea'
     : edit?.type === 'text' ? 'Arrástralo para colocarlo donde quieras'
       : edit ? 'Arrastra para moverlo; tira del círculo rojo para cambiar el tamaño'
         : tool === 'text' ? `${TAP} en la página donde quieras escribir`
+          : tool === 'fix' ? (doc.noLines ? 'Aquí no hay texto que cambiar: puede ser un escaneo. Usa «Tapar» y escribe encima' : `${TAP} en el texto que quieras cambiar`)
           : tool === 'cover' ? ($('ed-erase').checked ? 'Arrastra sobre lo que quieras tapar. Se borra del archivo y la página queda como imagen' : 'Ojo: así solo se tapa a la vista; el contenido sigue dentro del archivo')
             : fill ? 'Es un formulario: escribe en los campos azules'
               : doc.edits.length ? `${TAP} en lo que hayas añadido para moverlo o cambiarlo` : 'Elige arriba qué quieres hacer';
@@ -299,6 +307,7 @@ function editText(edit, fresh = false) {
 }
 
 function commitText(cancel = false) {
+  finishLine(cancel);
   const session = doc.editing;
   if (!session) return;
   doc.editing = null;
@@ -322,6 +331,108 @@ function commitText(cancel = false) {
   refresh();
 }
 
+// ── Changing the text of the PDF ──
+
+/** Marks the lines of the page that can be changed. */
+async function showLines() {
+  const target = doc, page = doc.page;
+  target.text ??= new PageText(target);
+  const lines = await target.text.lines(page);
+  if (target !== doc || page !== doc.page || tool !== 'fix' || doc.fixing) return;
+  doc.noLines = !lines.length;
+  const { w, h: height } = doc.size;
+  $('ed-lines').replaceChildren(...lines.map(line => {
+    const edit = lineEdit(line), box = (edit && doc.lineBoxes.get(edit.id)) ?? line, text = edit?.text ?? line.text;
+    return h('button', {
+      class: `line ${edit ? 'changed' : ''}`, type: 'button', 'aria-label': `Cambiar: ${text || '(eliminado)'}`, onclick: () => fixLine(line),
+      style: { left: `${box.x / w * 100}%`, top: `${line.y / height * 100}%`, width: `${box.w / w * 100}%`, height: `${line.h / height * 100}%` },
+    });
+  }));
+  showOptions();
+}
+
+const lineEdit = line => doc.edits.find(e => e.type === 'line' && e.page === doc.page && e.key === line.key);
+
+function fixLine(line) {
+  commitText();
+  const text = lineEdit(line)?.text ?? line.text, { w, h: height } = doc.size;
+  const size = Math.max(line.size * doc.scale, matchMedia('(pointer: coarse)').matches ? 16 : 13), room = w * doc.scale;
+  const width = Math.min(Math.max(line.w * doc.scale + size * 4, size * 12), room - 8);
+  const area = h('textarea', { class: 'line-input', value: text, rows: '1', spellcheck: 'false', 'aria-label': 'Texto de la línea', style: {
+    left: `${clamp(line.x * doc.scale, 6, room - width) / room * 100}%`, top: `${line.y / height * 100}%`, width: `${width}px`, fontSize: `${size}px`,
+    fontFamily: '"Liberation Sans", Arial, Helvetica, sans-serif',
+  } });
+  const fit = () => { area.style.height = 'auto'; area.style.height = `${area.scrollHeight}px`; };
+  doc.fixing = { line, area, text };
+  $('ed-lines').append(area);
+  fit();
+  area.addEventListener('input', fit);
+  area.addEventListener('blur', () => { if (doc.fixing?.area === area) finishLine(); });
+  area.addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); finishLine(); }
+    if (e.key === 'Escape') { e.preventDefault(); finishLine(true); }
+  });
+  area.focus();
+  showOptions();
+}
+
+function finishLine(cancel = false) {
+  const session = doc.fixing;
+  if (!session) return;
+  doc.fixing = null;
+  const { line, area } = session, text = area.value.replace(/\s+/g, ' ').trim();
+  area.remove();
+  if (!cancel && text !== session.text.trim()) {
+    remember();
+    const edit = lineEdit(line);
+    if (text === line.text) doc.edits = doc.edits.filter(e => e !== edit);
+    else if (edit) edit.text = text;
+    else doc.edits.push({ id: nextId++, type: 'line', page: doc.page, key: line.key, text });
+    applyLines();
+  }
+  refresh();
+}
+
+/** Writes the changed lines in a copy of the PDF, which is what is shown and saved from then on. */
+function applyLines() {
+  const target = doc, edits = structuredClone(doc.edits.filter(e => e.type === 'line'));
+  const key = JSON.stringify(edits);
+  if (key === target.textKey) return;
+  target.textKey = key;
+  const isLast = () => target === doc && target.textKey === key;
+  document.querySelector('.editor-canvas-wrap').classList.add('busy');
+  target.building = target.building.then(async () => {
+    if (!isLast()) return true; // a later change is waiting
+    let view = null, result = null;
+    try {
+      if (edits.length) {
+        result = await target.text.write(edits);
+        view = { js: await openBytes(result.bytes), bytes: result.bytes, password: '' };
+        for (const [name, value] of target.formValues) paintField(view.js, target.fields.get(name), value);
+      }
+      if (!isLast()) { closeDoc(view?.js); return true; }
+    } catch (err) {
+      reportError('No se ha podido cambiar el texto', err);
+      if (isLast()) { doc.edits = doc.undo.pop() ?? []; refresh(); applyLines(); }
+      return false;
+    }
+    const old = target.view;
+    renderTask?.cancel();
+    target.view = view;
+    if (result) {
+      const old = target.lineBoxes;
+      target.lineBoxes = result.boxes;
+      const isNew = what => [...result.boxes].some(([id, box]) => box[what] && !old.get(id)?.[what]);
+      if (isNew('similar')) toast('El PDF no incluye todas las letras que necesitas: he usado una letra parecida');
+      if (isNew('tight')) toast('Esa línea es ahora más larga que su hueco y puede montarse sobre lo de al lado', false);
+    }
+    await redraw();
+    closeDoc(old?.js);
+    return true;
+  }).finally(() => { if (isLast()) document.querySelector('.editor-canvas-wrap').classList.remove('busy'); });
+}
+
 // ── Pointer and keyboard ──
 
 function initLayer() {
@@ -334,7 +445,7 @@ function initLayer() {
     if (e.button !== 0 || e.target.closest('textarea')) return;
     finishedText = !!doc.editing;
     commitText();
-    if (e.target.closest('.field')) { select(null); return; }
+    if (e.target.closest('.field, .line')) { select(null); return; }
     const start = point(e), id = Number(e.target.closest('.edit-box')?.dataset.id);
     const edit = doc.edits.find(x => x.id === id);
     pressedEdit = !!edit;
@@ -441,6 +552,8 @@ function setTool(next) {
     b.setAttribute('aria-pressed', b.dataset.tool === tool);
   }
   $('ed-layer').dataset.tool = tool;
+  doc.noLines = false;
+  if (tool === 'fix' && doc.js) showLines().catch(err => reportError('Error al leer el texto', err)); else $('ed-lines').replaceChildren();
   select(null);
 }
 
@@ -545,13 +658,17 @@ async function nextField() {
   control?.scrollIntoView({ block: 'center', inline: 'nearest' });
 }
 
+/** Makes PDF.js show a value. */
+function paintField(js, field, value) {
+  for (const { id, name, on } of doc.widgets) if (name === field.name) js.annotationStorage.setValue(id, { value: field.kind === 'radio' ? on === value : value });
+}
+
 /** Keeps the value for when the file is saved, and shows it on the page. */
 function setField(field, value) {
   doc.formValues.set(field.name, value);
   touch();
-  for (const { id, name, on } of doc.widgets) {
-    if (name === field.name) doc.js.annotationStorage.setValue(id, { value: field.kind === 'radio' ? on === value : value });
-  }
+  paintField(doc.js, field, value);
+  if (doc.view) paintField(doc.view.js, field, value);
   // The same field can appear in several places.
   for (const input of $('ed-fields').children) {
     const widget = doc.widgets.find(w => w.id === input.dataset.widget);

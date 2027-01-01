@@ -57,7 +57,7 @@
   <div id="ed-start">
     <div class="page-h">
       <h1>Editar un PDF</h1>
-      <p>Firma, rellena formularios, escribe, añade imágenes o tapa datos.</p>
+      <p>Firma, rellena formularios, corrige el texto, añade imágenes o tapa datos.</p>
     </div>
     <button class="drop-zone" id="ed-drop" type="button">
     <span class="when-empty">
@@ -84,7 +84,8 @@
       <div class="ed-tools" role="toolbar" aria-label="Herramientas de edición">
         <button class="tool-btn" data-tool="select" aria-pressed="false"><svg data-icon="mouse-pointer-2"></svg>Mover</button>
         <button class="tool-btn" id="ed-sign"><svg data-icon="signature"></svg>Firmar</button>
-        <button class="tool-btn" data-tool="text" aria-pressed="false"><svg data-icon="type"></svg>Texto</button>
+        <button class="tool-btn" data-tool="text" aria-pressed="false"><svg data-icon="type"></svg>Escribir</button>
+        <button class="tool-btn" data-tool="fix" aria-pressed="false"><svg data-icon="text-cursor"></svg>Corregir</button>
         <button class="tool-btn" id="ed-image"><svg data-icon="image"></svg>Imagen</button>
         <button class="tool-btn" data-tool="cover" aria-pressed="false"><svg data-icon="eraser"></svg>Tapar</button>
         <input type="file" id="ed-image-inp" accept="image/png,image/jpeg,image/webp">
@@ -110,7 +111,7 @@
       <div class="editor-viewport" id="ed-viewport">
         <div class="editor-canvas-wrap">
           <canvas id="ed-cv" aria-hidden="true"></canvas>
-          <div class="layer" id="ed-layer" tabindex="0" role="group"><div class="fields" id="ed-fields"></div></div>
+          <div class="layer" id="ed-layer" tabindex="0" role="group"><div class="fields" id="ed-fields"></div><div class="fields" id="ed-lines"></div></div>
         </div>
       </div>
     </div>

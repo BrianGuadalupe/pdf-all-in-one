@@ -22,7 +22,7 @@ function pack(files) {
   return gzipSync(Buffer.concat([size, header, ...bodies]), { level: 9 }).toString('base64');
 }
 
-const ICONS = 'house signature text-cursor-input type eraser layout-grid files scissors pencil-line image mouse-pointer-2 undo-2 redo-2 chevron-left chevron-right arrow-up arrow-down arrow-left arrow-right rotate-cw trash-2 zoom-in zoom-out download x file-up check share-2 plus minus file-text shield-check arrow-down-a-z'.split(' ');
+const ICONS = 'house signature text-cursor-input text-cursor type eraser layout-grid files scissors pencil-line image mouse-pointer-2 undo-2 redo-2 chevron-left chevron-right arrow-up arrow-down arrow-left arrow-right rotate-cw trash-2 zoom-in zoom-out download x file-up check share-2 plus minus file-text shield-check arrow-down-a-z'.split(' ');
 
 function iconSet() {
   const body = name => readFileSync(resolve('node_modules/lucide-static/icons', `${name}.svg`), 'utf8').match(/<svg[^>]*>([\s\S]*)<\/svg>/)[1].replace(/\s+/g, ' ').trim();

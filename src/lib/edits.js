@@ -154,7 +154,8 @@ async function pagePicture(js, index) {
  * With `erase`, pages with covers become pictures, so that what is under a cover no longer exists
  * in the file. Without it, covers are only painted on top.
  */
-export async function applyEdits({ bytes, password, js, edits, assets, formValues, erase }) {
+export async function applyEdits({ bytes, password, js, edits: all, assets, formValues, erase }) {
+  const edits = all.filter(e => e.type !== 'line'); // those are already in `bytes`
   const viewports = new Map();
   for (const { page } of edits) if (!viewports.has(page)) viewports.set(page, (await js.getPage(page)).getViewport({ scale: 1 }));
   const paint = (writer, edit, parts) => writer.paint(edit, viewports.get(edit.page), assets, parts);
