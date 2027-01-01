@@ -96,7 +96,7 @@ export async function readPdf(bytes, password) {
       items: items.filter(i => i.str.trim()).map(i => {
         const [x, y] = view.convertToViewportPoint(i.transform[4], i.transform[5]);
         const [x2, y2] = view.convertToViewportPoint(i.transform[4] + i.transform[0], i.transform[5] + i.transform[1]);
-        return { str: i.str, x, y, upright: x2 - x > 0 && Math.abs(y2 - y) < 0.01 };
+        return { str: i.str, x, y, width: i.width, font: i.fontName, upright: x2 - x > 0 && Math.abs(y2 - y) < 0.01 };
       }),
     });
   }

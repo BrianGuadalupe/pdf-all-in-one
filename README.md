@@ -5,7 +5,7 @@
 ## Features
 
 - **Home** — Pick what you want to do (sign, fill in a form, merge…) or drop a PDF and decide afterwards. After saving, carry on with the result in another tool.
-- **Edit** — Change the text the PDF already has, line by line and with its own font when possible. Fill in forms directly on the page, cover or erase content, add text, signatures (drawn or from a photo) and images. Move, edit, recolor, undo and redo anything you add.
+- **Edit** — Change the text the PDF already has, whole paragraphs or single lines, with its own font when possible: words flow to the next line as needed. Fill in forms directly on the page, cover or erase content, add text, signatures (drawn or from a photo) and images. Move, edit, recolor, undo and redo anything you add.
 - **Pages** — Reorder, rotate and delete pages using thumbnails.
 - **Merge** — Combine multiple PDFs into one. Drag to reorder.
 - **Split** — Extract specific pages, ranges, or split every page into a ZIP.
@@ -25,7 +25,7 @@ Open `index.html` in any modern browser, even offline. It is a single file with 
 
 ## Known limits
 
-- Correcting text works line by line: words do not flow to the next line. Scanned pages, text turned sideways and scripts such as Arabic or Hindi cannot be corrected. To hide private data use Cover, not Correct.
+- Correcting text moves only the paragraph you change, not what is below it: if the new text does not fit, lines are squeezed a little and the app warns you. Scanned pages, PDFs that do not say which letters they use, text turned sideways and scripts such as Arabic or Hindi cannot be corrected. To hide private data use Cover, not Correct.
 - Merging and "every page" splitting turn form fields into fixed text, and bookmarks are not kept.
 - Editing a digitally signed PDF invalidates its signature.
 
@@ -53,7 +53,7 @@ Built with [pdf-lib (Cantoo fork)](https://github.com/cantoo-scribe/pdf-lib), [P
 ## Funcionalidades
 
 - **Inicio** — Elige qué quieres hacer (firmar, rellenar un formulario, unir…) o suelta un PDF y decídelo después. Al guardar puedes seguir con el resultado en otra herramienta.
-- **Editar** — Corrige el texto que ya tiene el PDF, línea a línea y con su misma letra cuando se puede. Rellena formularios sobre la propia página, tapa o borra contenido, añade texto, firmas (dibujadas o de una foto) e imágenes. Mueve, edita, cambia de color, deshace y rehace todo lo que añadas.
+- **Editar** — Corrige el texto que ya tiene el PDF, por párrafos enteros o línea a línea, con su misma letra cuando se puede: las palabras pasan a la línea siguiente si hace falta. Rellena formularios sobre la propia página, tapa o borra contenido, añade texto, firmas (dibujadas o de una foto) e imágenes. Mueve, edita, cambia de color, deshace y rehace todo lo que añadas.
 - **Páginas** — Reordena, gira y elimina páginas viendo sus miniaturas.
 - **Unir** — Combina varios PDFs en uno. Arrastra para reordenar.
 - **Separar** — Extrae páginas específicas, rangos, o divide cada página en un ZIP.
@@ -73,7 +73,7 @@ Abre `index.html` en cualquier navegador moderno, también sin conexión. Es un 
 
 ## Límites conocidos
 
-- El texto se corrige línea a línea: las palabras no saltan a la línea siguiente. No se pueden corregir páginas escaneadas, texto de lado ni escrituras como el árabe o el hindi. Para ocultar datos privados usa Tapar, no Corregir.
+- Al corregir solo se mueve el párrafo que cambias, no lo que hay debajo: si el texto nuevo no cabe, las líneas se aprietan un poco y la app te avisa. No se pueden corregir páginas escaneadas, PDF que no dicen qué letras usan, texto de lado ni escrituras como el árabe o el hindi. Para ocultar datos privados usa Tapar, no Corregir.
 - Al unir, o al dividir "cada página", los formularios quedan como texto fijo y no se conservan los marcadores.
 - Editar un PDF con firma digital invalida esa firma.
 

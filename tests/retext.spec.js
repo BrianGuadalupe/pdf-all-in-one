@@ -75,7 +75,7 @@ test('no mueve nada más, se escriba como se escriba el texto', async ({ app }) 
 });
 
 test('una línea que crece se ajusta a su columna, y avisa si no cabe', async ({ app }) => {
-  const pdf = await rawPdf('BT /F1 12 Tf 60 700 Td (Columna de la izquierda) Tj 150 0 Td (Columna derecha) Tj ET');
+  const pdf = await rawPdf('BT /F1 12 Tf 60 700 Td (Columna de la izquierda) Tj 150 0 Td (Columna derecha) Tj -150 -16 Td (Abajo) Tj ET');
   await openInEditor(app, file('a.pdf', pdf));
   await fix(app, 'Columna de la izquierda', 'Columna de la izquierda ya');
   const box = async name => (await line(app, name).boundingBox());
@@ -83,7 +83,7 @@ test('una línea que crece se ajusta a su columna, y avisa si no cabe', async ({
   expect(left.x + left.width).toBeLessThan(right.x);
   await expect(app.locator('.toast')).toHaveCount(0);
   await fix(app, 'Columna de la izquierda ya', 'Columna de la izquierda demasiado larga para caber');
-  await expect(app.locator('.toast-err')).toContainText('más larga que su hueco');
+  await expect(app.locator('.toast-err')).toContainText('no cabe en su hueco');
 });
 
 test('un bloque compartido por dos páginas solo cambia en la corregida', async ({ app }) => {

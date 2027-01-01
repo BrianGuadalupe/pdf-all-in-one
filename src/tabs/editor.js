@@ -265,6 +265,7 @@ function showOptions() {
   document.querySelector('.ed-context').classList.toggle('has-selection', !!edit);
   show($('ed-next-field'), fill);
   show($('ed-erase-box'), type === 'cover' && !writing);
+  show($('ed-whole-box'), type === 'fix' && !!doc.hasBlocks && !doc.garbled && !doc.fixing);
   show($('ed-style'), type === 'text' || (edit?.type === 'cover' && (writing || !!edit.text)));
   show($('ed-edit'), !!edit && edit.type !== 'image' && !writing);
   $('ed-edit-label').textContent = edit?.type === 'cover' && !edit.text ? 'Escribir encima' : 'Cambiar texto';
@@ -274,7 +275,7 @@ function showOptions() {
     : edit?.type === 'text' ? 'Arrástralo para colocarlo donde quieras'
       : edit ? 'Arrastra para moverlo; tira del círculo rojo para cambiar el tamaño'
         : tool === 'text' ? `${TAP} en la página donde quieras escribir`
-          : tool === 'fix' ? (doc.noLines ? 'Aquí no hay texto que cambiar: puede ser un escaneo. Usa «Tapar» y escribe encima' : `${TAP} en el texto que quieras cambiar`)
+          : tool === 'fix' ? (doc.garbled ? 'Este PDF no guarda qué letras son estas y no se pueden corregir. Usa «Tapar» y escribe encima' : doc.noLines ? 'Aquí no hay texto que cambiar: puede ser un escaneo. Usa «Tapar» y escribe encima' : `${TAP} en el texto que quieras cambiar`)
           : tool === 'cover' ? ($('ed-erase').checked ? 'Arrastra sobre lo que quieras tapar. Se borra del archivo y la página queda como imagen' : 'Ojo: así solo se tapa a la vista; el contenido sigue dentro del archivo')
             : fill ? 'Es un formulario: escribe en los campos azules'
               : doc.edits.length ? `${TAP} en lo que hayas añadido para moverlo o cambiarlo` : 'Elige arriba qué quieres hacer';
@@ -337,15 +338,18 @@ function commitText(cancel = false) {
 async function showLines() {
   const target = doc, page = doc.page;
   target.text ??= new PageText(target);
-  const lines = await target.text.lines(page);
+  const edited = new Set(doc.edits.filter(e => e.type === 'line' && e.page === page).map(e => e.key));
+  const { units: lines, garbled } = await target.text.units(page, $('ed-whole').checked, edited);
   if (target !== doc || page !== doc.page || tool !== 'fix' || doc.fixing) return;
   doc.noLines = !lines.length;
+  doc.garbled = garbled;
+  doc.hasBlocks ||= lines.some(l => l.lines?.length > 1);
   const { w, h: height } = doc.size;
   $('ed-lines').replaceChildren(...lines.map(line => {
     const edit = lineEdit(line), box = (edit && doc.lineBoxes.get(edit.id)) ?? line, text = edit?.text ?? line.text;
     return h('button', {
-      class: `line ${edit ? 'changed' : ''}`, type: 'button', 'aria-label': `Cambiar: ${text || '(eliminado)'}`, onclick: () => fixLine(line),
-      style: { left: `${box.x / w * 100}%`, top: `${line.y / height * 100}%`, width: `${box.w / w * 100}%`, height: `${line.h / height * 100}%` },
+      class: `line ${line.lines?.length > 1 ? 'block' : ''} ${edit ? 'changed' : ''}`, type: 'button', 'aria-label': `Cambiar: ${text || '(eliminado)'}`, onclick: () => fixLine(line),
+      style: { left: `${box.x / w * 100}%`, top: `${(box.y ?? line.y) / height * 100}%`, width: `${box.w / w * 100}%`, height: `${(box.h ?? line.h) / height * 100}%` },
     });
   }));
   showOptions();
@@ -357,12 +361,20 @@ function fixLine(line) {
   commitText();
   const text = lineEdit(line)?.text ?? line.text, { w, h: height } = doc.size;
   const size = Math.max(line.size * doc.scale, matchMedia('(pointer: coarse)').matches ? 16 : 13), room = w * doc.scale;
-  const width = Math.min(Math.max(line.w * doc.scale + size * 4, size * 12), room - 8);
+  const width = Math.min(Math.max(line.w * doc.scale + size * 4, size * (line.lines?.length > 1 ? 18 : 12)), room - 8);
   const area = h('textarea', { class: 'line-input', value: text, rows: '1', spellcheck: 'false', 'aria-label': 'Texto de la línea', style: {
-    left: `${clamp(line.x * doc.scale, 6, room - width) / room * 100}%`, top: `${line.y / height * 100}%`, width: `${width}px`, fontSize: `${size}px`,
+    left: `${clamp(line.x * doc.scale, 6, room - width) / room * 100}%`, top: `${line.y / height * 100}%`, width: `${width}px`, fontSize: `${size}px`, lineHeight: clamp((line.pitch ?? 0) / line.size, 1.25, 1.6),
     fontFamily: '"Liberation Sans", Arial, Helvetica, sans-serif',
   } });
-  const fit = () => { area.style.height = 'auto'; area.style.height = `${area.scrollHeight}px`; };
+  // A long paragraph scrolls inside its box, which is always whole on the page and leaves room for the keyboard.
+  const page = height * doc.scale, most = Math.min(page - 8, Math.max(innerHeight * 0.45, size * 8));
+  const fit = () => {
+    area.style.height = 'auto';
+    const tall = Math.min(area.scrollHeight, most);
+    area.style.height = `${tall}px`;
+    area.style.overflowY = area.scrollHeight > most ? 'auto' : 'hidden';
+    area.style.top = `${clamp(line.y * doc.scale, 0, Math.max(0, page - tall - 4)) / page * 100}%`;
+  };
   doc.fixing = { line, area, text };
   $('ed-lines').append(area);
   fit();
@@ -370,10 +382,11 @@ function fixLine(line) {
   area.addEventListener('blur', () => { if (doc.fixing?.area === area) finishLine(); });
   area.addEventListener('keydown', e => {
     e.stopPropagation();
-    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); finishLine(); }
+    if (e.key === 'Enter' && !e.isComposing && !(e.shiftKey && line.lines)) { e.preventDefault(); finishLine(); }
     if (e.key === 'Escape') { e.preventDefault(); finishLine(true); }
   });
   area.focus();
+  if (area.scrollHeight > most) { area.setSelectionRange(0, 0); area.scrollTop = 0; }
   showOptions();
 }
 
@@ -381,7 +394,7 @@ function finishLine(cancel = false) {
   const session = doc.fixing;
   if (!session) return;
   doc.fixing = null;
-  const { line, area } = session, text = area.value.replace(/\s+/g, ' ').trim();
+  const { line, area } = session, text = area.value.split('\n').map(row => row.replace(/\s+/g, ' ').trim()).join(line.lines ? '\n' : ' ').trim();
   area.remove();
   if (!cancel && text !== session.text.trim()) {
     remember();
@@ -425,7 +438,7 @@ function applyLines() {
       target.lineBoxes = result.boxes;
       const isNew = what => [...result.boxes].some(([id, box]) => box[what] && !old.get(id)?.[what]);
       if (isNew('similar')) toast('El PDF no incluye todas las letras que necesitas: he usado una letra parecida');
-      if (isNew('tight')) toast('Esa línea es ahora más larga que su hueco y puede montarse sobre lo de al lado', false);
+      if (isNew('tight')) toast('El texto nuevo no cabe en su hueco y puede montarse sobre lo que tiene al lado o debajo', false);
     }
     await redraw();
     closeDoc(old?.js);
@@ -702,6 +715,7 @@ export function initEditor(isVisible) {
   $('ed-delete').addEventListener('click', () => { if (current()) removeEdit(doc.selected); });
   $('ed-next-field').addEventListener('click', () => nextField());
   $('ed-erase').addEventListener('change', showOptions);
+  $('ed-whole').addEventListener('change', () => { commitText(); showLines().catch(err => reportError('Error al leer el texto', err)); });
   $('ed-size').addEventListener('change', () => { $('ed-size').value = textSize(); changeStyle('size', textSize()); });
   $('ed-color').addEventListener('change', e => changeStyle('color', e.target.value));
   onClick($('ed-sign'), async () => { const canvas = await askSignature(); if (canvas) await addPicture(canvas, 'Firma', 160); }, 'Error al firmar');

@@ -5,6 +5,7 @@ import fontkit from '@cantoo/fontkit';
 import { getBinary } from './assets.js';
 import { instructions, splice } from './content.js';
 import { loadDoc, saveClean } from './document.js';
+import { findBlocks, layOut } from './paragraphs.js';
 import { glyphRuns } from './viewer.js';
 
 const N = name => PDFName.of(name);
@@ -21,6 +22,8 @@ const hex = code => Array.from(code, b => b.toString(16).padStart(2, '0')).join(
 const SPACE_GAP = 0.15, COLUMN_GAP = 1.3, NEW_SPACE = 0.25;
 /** A line that grows is narrowed down to this to stay in its place. */
 const NARROWEST = 0.82;
+/** Against the size of the line, below this a letter is a note or an index. */
+const SMALL = 0.8;
 const COMPLEX = /[\u0590-\u08ff\u0900-\u0eff\ufb1d-\ufefc]/; // scripts whose letters change shape or order
 const UNREADABLE = /[\u0000-\u001f\u007f-\u009f\ue000-\uf8ff\ufffd]/;
 const clean = s => s.replace(/[\ufb00-\ufb06]/g, c => c.normalize('NFKC')).replace(/[\u00a0\u2000-\u200a\u202f]/g, ' ').replace(/[\u00ad\u200b]/g, '');
@@ -156,7 +159,7 @@ function describeFont(doc, dict, ref, key) {
 }
 
 /** Text and position of every letter of a page, and the lines they make. */
-function readPage(doc, node, { runs, transform, width: pageWidth }) {
+function readPage(doc, node, { runs, transform, width: pageWidth, height: pageHeight }) {
   const reader = readShows(doc, node), letters = [], fonts = new Map();
   const root = reader.run(show => {
     const { state: s } = show, glyphs = runs[show.index] ?? [], font = s.font;
@@ -173,7 +176,7 @@ function readPage(doc, node, { runs, transform, width: pageWidth }) {
       if (typeof g === 'number') { x -= g / 1000 * s.size * s.th; kern += g; continue; }
       if (!g) continue;
       const advance = (g.width / 1000 * s.size + s.tc + (g.isSpace ? s.tw : 0)) * s.th;
-      const glyph = { show, i: at, x, advance, kern, code: codes[item++], ch: clean(g.unicode ?? ''), sx: view[0] * x + view[2] * s.rise + view[4], sw: view[0] * advance, sy: view[1] * x + view[3] * s.rise + view[5], size: Math.abs(s.size * view[3]) };
+      const glyph = { show, i: at, x, advance, kern, code: codes[item++], ch: clean(g.unicode ?? ''), soft: g.unicode === '\u00ad', sx: view[0] * x + view[2] * s.rise + view[4], sw: view[0] * advance, sy: view[1] * x + view[3] * s.rise + view[5], size: Math.abs(s.size * view[3]) };
       show.glyphs[at++] = glyph;
       kern = 0;
       x += advance;
@@ -186,8 +189,9 @@ function readPage(doc, node, { runs, transform, width: pageWidth }) {
     show.editable = !!width && !!font?.usable && s.mode < 3 && upright;
     if (show.editable) letters.push(...show.glyphs);
   });
-  if (reader.shows.length !== runs.length) return { lines: [], fonts, root, pageWidth };
-  return { lines: findLines(letters), fonts, root, pageWidth };
+  const all = letters.filter(g => g.ch.trim() || UNREADABLE.test(g.ch));
+  if (reader.shows.length !== runs.length) return { lines: [], fonts, root, pageWidth, pageHeight };
+  return { lines: findLines(letters), garbled: all.filter(g => UNREADABLE.test(g.ch)).length > all.length / 3, fonts, root, pageWidth, pageHeight };
 }
 
 function findLines(letters) {
@@ -197,32 +201,53 @@ function findLines(letters) {
     if (row && g.sy - row.y < 0.2 * Math.min(g.size, row.size)) row.letters.push(g);
     else rows.push({ y: g.sy, size: g.size, letters: [g] });
   }
+  return withSmallLetters(rows.flatMap(row => toLines(row.letters, row.y)));
+}
+
+/** The lines in a row of letters, which is more than one when there are columns. */
+function toLines(letters, y) {
   const lines = [];
-  for (const row of rows) {
-    let line = [], last = null;
-    const close = () => {
-      while (line.length && !line.at(-1).ch.trim()) line.pop();
-      const text = line.map(g => g.ch).join('');
-      if (text.trim() && !COMPLEX.test(text) && !UNREADABLE.test(text)) {
-        const size = Math.max(...line.filter(g => g.show).map(g => g.size)), x = line[0].sx;
-        const first = line.find(g => g.show);
-        lines.push({ key: `${first.show.index}:${first.i}`, text, letters: line, size, x, w: line.at(-1).sx + line.at(-1).sw - x, y: row.y - size * 0.95, h: size * 1.25 });
-      }
-      line = []; last = null;
-    };
-    for (const g of row.letters.sort((a, b) => a.sx - b.sx)) {
-      // Some programs make bold letters by writing them twice.
-      if (last && g.ch === last.ch && g.sx - last.sx < 0.12 * g.size && g.show !== last.show) { (last.twins ??= []).push(g); continue; }
-      const gap = last ? g.sx - (last.sx + last.sw) : 0;
-      if (last && gap > COLUMN_GAP * g.size) close();
-      if (!line.length && !g.ch.trim()) continue;
-      if (last && gap > SPACE_GAP * g.size && last.ch !== ' ' && g.ch !== ' ') line.push({ ch: ' ', sx: last.sx + last.sw, sw: gap, size: g.size });
-      line.push(g);
-      last = g;
+  let line = [], last = null;
+  const close = () => {
+    while (line.length && !line.at(-1).ch.trim() && !line.at(-1).soft) line.pop();
+    const text = line.map(g => g.ch).join('');
+    if (text.trim() && !COMPLEX.test(text) && !UNREADABLE.test(text)) {
+      const size = Math.max(...line.filter(g => g.show).map(g => g.size)), x = line[0].sx;
+      const first = line.find(g => g.show), main = line.filter(g => g.show && g.size > SMALL * size), bold = main.filter(g => g.show.state.font.bold).length / main.length;
+      const base = main.map(g => g.sy).sort((a, b) => a - b)[main.length >> 1];
+      lines.push({ key: `${first.show.index}:${first.i}`, text, letters: line, size, x, w: line.at(-1).sx + line.at(-1).sw - x, y: y - size * 0.95, h: size * 1.25, base, bold });
     }
-    close();
+    line = []; last = null;
+  };
+  for (const g of [...letters].sort((a, b) => a.sx - b.sx)) {
+    // Some programs make bold letters by writing them twice.
+    if (last && g.ch === last.ch && g.sx - last.sx < 0.12 * g.size && g.show !== last.show) { (last.twins ??= []).push(g); continue; }
+    const gap = last ? g.sx - (last.sx + last.sw) : 0;
+    if (last && gap > COLUMN_GAP * g.size) close();
+    if (!line.length && !g.ch.trim()) continue;
+    if (last && gap > SPACE_GAP * g.size && last.ch !== ' ' && g.ch !== ' ') line.push({ ch: ' ', sx: last.sx + last.sw, sw: gap, size: g.size });
+    line.push(g);
+    last = g;
   }
+  close();
   return lines;
+}
+
+/** Notes like ¹ or ª are written a bit higher, or lower, but belong to the line they are in. */
+function withSmallLetters(lines) {
+  const own = l => l.letters.filter(g => g.show), out = new Set(lines);
+  for (const small of lines) {
+    const host = lines.find(l => out.has(l) && l !== small && small.size < SMALL * l.size && small.base > l.base - 0.65 * l.size && small.base < l.base + 0.3 * l.size
+      && small.x >= l.x && small.x <= l.x + l.w + 0.35 * l.size);
+    if (!host) continue;
+    const letters = own(host), end = small.x + small.w;
+    if (letters.some(g => g.ch.trim() && Math.min(g.sx + g.sw, end) - Math.max(g.sx, small.x) > 0.3 * Math.min(g.sw, small.w))) continue;
+    const joined = toLines([...letters, ...own(small)], host.y + host.size * 0.95);
+    if (joined.length !== 1) continue;
+    out.delete(small);
+    Object.assign(host, joined[0]);
+  }
+  return [...out];
 }
 
 // ── Writing ──
@@ -264,6 +289,14 @@ function roomFor(line, { lines, pageWidth }) {
   return Math.max(end - line.x, line.w);
 }
 
+const mark = (g, change) => { for (const one of [g, ...(g.twins ?? [])]) if (one.show) { change(one); one.show.changed = true; } };
+
+/** How far down the text of a block can go: to what is written below, or to the margin of the page. */
+function bottomFor(block, { lines, pageHeight }) {
+  const last = block.lines.at(-1), below = lines.filter(l => !block.lines.includes(l) && l.base > last.base + 0.3 * last.size && l.x < Math.max(block.right, block.x + block.w) && l.x + l.w > block.x);
+  return Math.min(pageHeight - 2 * block.size, ...below.map(l => l.base - 0.8 * l.size));
+}
+
 export class PageText {
   #js; #bytes; #password; #pages = new Map(); #doc;
   constructor({ js, bytes, password }) { this.#js = js; this.#bytes = bytes; this.#password = password; }
@@ -274,10 +307,23 @@ export class PageText {
   }
 
   /** Lines that can be changed, with their place on the page as seen on screen. */
-  async lines(page) {
+  async #read(page) {
     this.#doc ??= loadDoc(this.#bytes, this.#password);
     const doc = await this.#doc;
-    return readPage(doc, doc.getPage(page - 1).node, await this.#glyphs(page)).lines;
+    return readPage(doc, doc.getPage(page - 1).node, await this.#glyphs(page));
+  }
+
+  /**
+   * What can be changed: paragraphs, or single lines if not `whole`. What is already changed (`keys`) stays as it was taken.
+   * A page is `garbled` when the PDF does not say which letters are most of the ones it draws.
+   */
+  async units(page, whole, keys) {
+    const { lines, garbled } = await this.#read(page);
+    const units = findBlocks(lines).flatMap(block => {
+      const together = keys.has(block.key) || (whole && !block.lines.some(l => keys.has(l.key)));
+      return together ? [block] : block.lines;
+    });
+    return { units, garbled };
   }
 
   /** Returns the PDF with the lines changed. `edits` is a list of { id, page, key, text }. */
@@ -307,12 +353,28 @@ export class PageText {
       return found;
     };
 
+    /** New letters for a word, like the letter `atom`. */
+    const lettersFor = near => async ({ g, line }, text) => {
+      const { state, view } = g.show, scale = view[0] * state.th, font = await ownFont(state.font, text, near);
+      const other = font ? null : await similarFont(doc, cache, state.font, text);
+      return {
+        whole: !!other, similar: !!other && (!state.font.standard || other === cache.liberation),
+        letters: Array.from(text, ch => {
+          const own = font?.letters.get(ch);
+          return { ch, like: g, line, font: other ?? font, code: own?.code, sw: ((own ? own.width / 1000 : other.widthOfTextAtSize(ch, 1)) * state.size + state.tc) * scale };
+        }),
+      };
+    };
+
     for (const edit of edits) {
-      const line = read.get(edit.page).lines.find(l => l.key === edit.key);
+      const page = read.get(edit.page);
+      page.blocks ??= findBlocks(page.lines);
+      const block = page.blocks.find(b => b.key === edit.key), line = block?.lines[0] ?? page.lines.find(l => l.key === edit.key);
       if (!line) throw new Error('no se encuentra el texto en la página');
-      const text = clean(edit.text).replace(/\s+/g, ' ').trim(), { letters } = line;
+      if (block?.lines.length > 1 || /\n/.test(edit.text)) { boxes.set(edit.id, await this.#paragraph(block, edit, page, lettersFor)); continue; }
+      const text = clean(edit.text).replace(/\s+/g, ' ').trim(), { letters } = line, big = g => g.show && g.size > SMALL * line.size;
       let { start, end, added } = compare(line, text);
-      const model = letters.slice(start, end).find(g => g.show && g.ch !== ' ') ?? letters.slice(0, start).findLast(g => g.show) ?? letters.slice(end).find(g => g.show);
+      const model = letters.slice(start, end).find(g => big(g) && g.ch !== ' ') ?? letters.slice(0, start).findLast(big) ?? letters.slice(end).find(big);
       const { state } = model.show;
       let font = added.trim() ? await ownFont(state.font, added, edit.page) : state.font, other = null, similar = false;
       if (!font) {
@@ -340,12 +402,16 @@ export class PageText {
       }
       const shift = end < letters.length ? begin + width * scale - letters[end].sx : 0;
       const right = end < letters.length ? letters.at(-1).sx + letters.at(-1).sw + shift : added ? begin + width * scale : begin;
-      const needed = right - line.x, room = roomFor(line, read.get(edit.page));
+      const needed = right - line.x, room = roomFor(line, page);
+      // Too long for its place: it goes on in the next line, if there is room for one.
+      if (block && needed * NARROWEST > room && line.base + block.pitch + 0.25 * line.size <= bottomFor(block, page)) {
+        boxes.set(edit.id, await this.#paragraph({ ...block, right: line.x + room }, edit, page, lettersFor));
+        continue;
+      }
       const k = needed > room ? Math.max(NARROWEST, room / needed) : 1;
       // Everything in the line goes from x to a + k·x.
-      const move = by => ({ k, a: line.x * (1 - k) + k * by });
-      if (added) (model.show.added ??= []).push({ sx: begin, move: move(0), code, font: other ?? font });
-      const mark = (g, change) => { for (const one of [g, ...(g.twins ?? [])]) if (one.show) { change(one); one.show.changed = true; } };
+      const move = by => ({ k, a: line.x * (1 - k) + k * by, dy: 0 });
+      if (added) (model.show.added ??= []).push({ x: move(0).a + k * begin, k, dy: 0, code, font: other ?? font });
       letters.slice(start, end).forEach(g => mark(g, one => { one.gone = true; }));
       if (k < 1) letters.slice(0, start).forEach(g => mark(g, one => { one.move = move(0); }));
       if (k < 1 || Math.abs(shift) > 0.001) { const moved = move(shift); letters.slice(end).forEach(g => mark(g, one => { one.move = moved; })); }
@@ -355,6 +421,40 @@ export class PageText {
 
     for (const page of new Set(edits.map(e => e.page))) this.#rewrite(doc, doc.getPage(page - 1).node, read.get(page));
     return { bytes: await saveClean(doc), boxes };
+  }
+
+  /** Writes the new text of a paragraph, going on in the next line wherever needed. */
+  async #paragraph(block, edit, page, lettersFor) {
+    const text = clean(edit.text).split('\n').map(r => r.replace(/\s+/g, ' ').trim()).join('\n').trim(), write = lettersFor(edit.page);
+    let similar = false;
+    const { lines, tight } = await layOut(block, text, { limit: bottomFor(block, page), write: async (...args) => { const made = await write(...args); similar ||= made.similar; return made; } });
+    const kept = new Set(), moves = new Map();
+    lines.forEach((line, i) => {
+      if (line.same) { block.lines[i].letters.forEach(g => kept.add(g)); return; }
+      let piece = null;
+      for (const { atom, x, dy, k } of line.items) {
+        if (atom.g) {
+          const a = x - k * atom.g.sx, key = [k, a.toFixed(3), dy.toFixed(3)].join();
+          if (!moves.has(key)) moves.set(key, { k, a, dy });
+          kept.add(atom.g);
+          if (k !== 1 || Math.abs(a) > 0.001 || Math.abs(dy) > 0.001) mark(atom.g, one => { one.move = moves.get(key); });
+          piece = null;
+          continue;
+        }
+        if (piece?.like !== atom.like || piece.font !== atom.font || Math.abs(piece.end - x) > 0.01) {
+          piece = { like: atom.like, font: atom.font, x, dy, k, letters: [] };
+          (atom.like.show.added ??= []).push(piece);
+          atom.like.show.changed = true;
+        }
+        piece.letters.push(atom);
+        piece.end = x + atom.sw * k;
+        piece.code = `[${atom.code ? piece.letters.map(l => `<${hex(l.code)}>`).join('') : atom.font.encodeText(piece.letters.map(l => l.ch).join(''))}]`;
+      }
+    });
+    for (const line of block.lines) for (const g of line.letters) if (g.show && !kept.has(g)) mark(g, one => { one.gone = true; });
+    if (!lines.length) return { x: block.x, y: block.y, w: block.size, h: block.size * 1.25, similar, tight };
+    const x = Math.min(...lines.map(l => l.x));
+    return { x, y: block.y, w: Math.max(...lines.map(l => l.x + l.w)) - x, h: lines.at(-1).base + 0.3 * block.size - block.y, similar, tight };
   }
 
   #rewrite(doc, node, { lines }) {
@@ -374,27 +474,27 @@ export class PageText {
     for (const show of shows) {
       const { state: s, tm, tlm, container } = show;
       const [unitX, , , , left] = show.view, rise = show.view[2] * s.rise;
-      const STAY = { k: 1, a: 0 };
-      /** Starts writing where the point `sx` of the screen has been moved to. */
-      const place = (sx, { k, a }) => `${mul([k, 0, 0, 1, (a + k * sx - rise - left) / unitX, 0], tm).map(num).join(' ')} Tm `;
+      const STAY = { k: 1, a: 0, dy: 0 };
+      /** Starts writing at the point `x` of the screen, `dy` below the line. */
+      const place = (x, k, dy) => { const y = dy / show.view[3]; return `${mul([k, 0, 0, 1, (x - rise - left - y * show.view[2]) / unitX, y], tm).map(num).join(' ')} Tm `; };
       const pieces = [];
       let group = null;
-      const flush = () => { if (group) pieces.push({ x: group.x, code: `${place(group.x, group.move)}[${group.code}] TJ ` }); group = null; };
+      const flush = () => { if (group) { const { k, a, dy } = group.move, x = a + k * group.sx; pieces.push({ x, dy, code: `${place(x, k, dy)}[${group.code}] TJ ` }); } group = null; };
       for (const g of show.glyphs) {
         if (g.gone) { flush(); continue; }
         const move = g.move ?? STAY;
         if (group && group.move !== move) flush();
-        if (!group) group = { x: g.sx, move, code: '' };
+        if (!group) group = { sx: g.sx, move, code: '' };
         else if (g.kern) group.code += `${num(g.kern)} `;
         group.code += `<${hex(g.code)}>`;
       }
       flush();
       for (const a of show.added ?? []) {
-        const code = `${place(a.sx, a.move)}${a.code} TJ `;
-        pieces.push({ x: a.sx, code: a.font === s.font ? code : `${fontName(container, a.font)} ${num(s.size)} Tf ${code}/${s.fontName} ${num(s.size)} Tf ` });
+        const code = `${place(a.x, a.k, a.dy)}${a.code} TJ `;
+        pieces.push({ x: a.x, dy: a.dy, code: a.font === s.font ? code : `${fontName(container, a.font)} ${num(s.size)} Tf ${code}/${s.fontName} ${num(s.size)} Tf ` });
       }
       // In reading order, so that copying the text gives it in order too.
-      let out = show.before + pieces.sort((a, b) => a.x - b.x).map(p => p.code).join('');
+      let out = show.before + pieces.sort((a, b) => (Math.abs(a.dy - b.dy) > 0.5 ? a.dy - b.dy : a.x - b.x)).map(p => p.code).join('');
       // Leaves the pen where it was, as what follows is placed from there.
       const pen = (tm[4] - tlm[4]) * tlm[0] + (tm[5] - tlm[5]) * tlm[1], unit = tlm[0] ** 2 + tlm[1] ** 2;
       const back = -((unit ? pen / unit : 0) + show.total) * 1000 / (s.size * s.th);

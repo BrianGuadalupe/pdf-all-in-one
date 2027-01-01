@@ -117,6 +117,6 @@ export class Thumbnails {
 export async function glyphRuns(js, pageNumber) {
   const page = await js.getPage(pageNumber);
   const { fnArray, argsArray } = await page.getOperatorList({ annotationMode: pdfjs.AnnotationMode.DISABLE });
-  const { transform, width } = page.getViewport({ scale: 1 });
-  return { transform, width, runs: argsArray.filter((_, i) => fnArray[i] === pdfjs.OPS.showText).map(a => a[0]) };
+  const { transform, width, height } = page.getViewport({ scale: 1 });
+  return { transform, width, height, runs: argsArray.filter((_, i) => fnArray[i] === pdfjs.OPS.showText).map(a => a[0]) };
 }
