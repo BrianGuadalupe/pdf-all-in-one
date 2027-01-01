@@ -7,7 +7,7 @@ import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 export { expect, PDFDocument, StandardFonts };
 
 const fromRoot = p => fileURLToPath(new URL(`../${p}`, import.meta.url));
-const INDEX = new URL('../index.html', import.meta.url).href;
+export const INDEX = new URL('../index.html', import.meta.url).href;
 
 /** Opens the built app from disk and fails the test on any page error, CSP violation or network request. */
 export const test = base.extend({

@@ -1,7 +1,8 @@
 // Folds the Vite output into a single index.html at the repo root (what GitHub Pages serves)
-// and adds a CSP that forbids every outgoing connection.
+// and adds a CSP that forbids every outgoing connection. Then writes sw.js, which keeps it in the device.
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { makeWorker } from './worker.mjs';
 
 const read = href => readFileSync(new URL(`../dist/${href}`, import.meta.url), 'utf8');
 let html = read('index.html');
@@ -23,7 +24,8 @@ html = html.replace('</body>', () => `${script}</body>`);
 const csp = [
   "default-src 'none'",
   `script-src ${hashes.join(' ')} 'wasm-unsafe-eval'`,
-  'worker-src blob:',
+  "worker-src blob: 'self'",
+  "manifest-src 'self'",
   "style-src 'unsafe-inline'",
   'font-src data:',
   'img-src blob: data:',
@@ -36,5 +38,9 @@ html = html.replace('<meta charset="UTF-8">', m => `${m}\n<!-- Generado con "npm
 if (/<(?:script|link|img)[^>]+(?:src|href)="(?!data:)[^"]/.test(html.replace(/<script type="module">[\s\S]*<\/script>/, ''))) {
   throw new Error('index.html still references external files');
 }
-writeFileSync(new URL('../index.html', import.meta.url), html);
+const root = new URL('../', import.meta.url), fromRoot = path => readFileSync(new URL(path, root));
+writeFileSync(new URL('index.html', root), html);
+const files = { './': html };
+for (const path of ['manifest.webmanifest', ...JSON.parse(fromRoot('manifest.webmanifest')).icons.map(i => i.src)]) files[path] = fromRoot(path);
+writeFileSync(new URL('sw.js', root), makeWorker(fromRoot('src/sw.js').toString(), files, JSON.parse(fromRoot('src/news.json'))));
 console.log(`index.html: ${(html.length / 1048576).toFixed(2)} MB`);

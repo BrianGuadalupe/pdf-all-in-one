@@ -28,6 +28,15 @@
   </div>
 </header>
 
+<div id="update" class="update" role="status" hidden>
+  <svg data-icon="refresh-cw"></svg>
+  <div class="update-body"><strong>Hay una versión nueva. ¿Quieres actualizar?</strong> <span id="update-news"></span></div>
+  <div class="update-actions">
+    <button class="btn btn-out btn-s" id="update-later">Ahora no</button>
+    <button class="btn btn-red btn-s" id="update-now">Actualizar</button>
+  </div>
+</div>
+
 <main class="shell">
 
 <!-- ─── HOME ─── -->
@@ -50,6 +59,11 @@
     </span>
   </button>
   <input type="file" id="home-inp" accept=".pdf,application/pdf" multiple>
+  <div class="app-card" id="home-app" hidden>
+    <svg data-icon="download"></svg>
+    <p id="app-text"></p>
+    <button class="btn btn-out btn-s" id="app-install" hidden>Instalar la app</button>
+  </div>
 </section>
 
 <!-- ─── EDITOR ─── -->
@@ -300,6 +314,12 @@
       <button type="submit" class="btn btn-red">Abrir</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="install-dialog" aria-labelledby="install-title">
+  <h2 id="install-title">Instalar PDF Toolkit</h2>
+  <p id="install-steps"></p>
+  <div class="dialog-actions"><button type="button" class="btn btn-red" data-close>Entendido</button></div>
 </dialog>
 
 <dialog id="sig-dialog" aria-labelledby="sig-title">

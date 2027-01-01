@@ -15,7 +15,9 @@ Opens password-protected PDFs (files are saved without the password). Works with
 
 ## Usage
 
-Open `index.html` in any modern browser, even offline. It is a single file with everything inside: no install, no server.
+Open the web page. After the first visit it also works offline, and you can install it as an app from the home screen. When there is a new version the app tells you what has changed and asks whether you want it: until you say yes, it stays as it was.
+
+You can also download `index.html` and open it in any modern browser: it is a single file with everything inside. Opened that way it does not know about new versions.
 
 ## Security and privacy
 
@@ -31,16 +33,16 @@ Open `index.html` in any modern browser, even offline. It is a single file with 
 
 ## Development
 
-`index.html` is generated; edit `src/` instead. Requires the Node version in `.nvmrc`.
+`index.html` and `sw.js` are generated; edit `src/` instead. Requires the Node version in `.nvmrc`.
 
 ```sh
 npm ci
 npm run dev     # development server
-npm run build   # regenerates index.html — commit it
+npm run build   # regenerates index.html and sw.js — commit them
 npm test        # Playwright tests against index.html
 ```
 
-GitHub Pages serves `index.html` from `main`, so merging to `main` publishes.
+GitHub Pages serves `main`, so merging to `main` publishes. Before that, write in `src/news.json` what is new: it is what people read when they are asked whether to update.
 
 Built with [pdf-lib (Cantoo fork)](https://github.com/cantoo-scribe/pdf-lib), [PDF.js](https://mozilla.github.io/pdf.js/) and [JSZip](https://stuk.github.io/jszip/). Includes the [Sora](https://fonts.google.com/specimen/Sora) and Liberation Sans fonts (SIL OFL) and [Lucide](https://lucide.dev) icons (ISC).
 
@@ -63,7 +65,9 @@ Abre PDFs protegidos con contraseña (se guardan sin ella). Funciona con ratón,
 
 ## Uso
 
-Abre `index.html` en cualquier navegador moderno, también sin conexión. Es un solo archivo con todo dentro: sin instalación y sin servidor.
+Abre la página web. Después de la primera visita también funciona sin conexión, y puedes instalarla como una app desde la pantalla de inicio. Cuando hay una versión nueva, la app te dice qué cambia y te pregunta si la quieres: hasta que digas que sí, se queda como estaba.
+
+También puedes descargar `index.html` y abrirlo en cualquier navegador moderno: es un solo archivo con todo dentro. Así abierto no se entera de las versiones nuevas.
 
 ## Seguridad y privacidad
 
@@ -79,13 +83,13 @@ Abre `index.html` en cualquier navegador moderno, también sin conexión. Es un 
 
 ## Desarrollo
 
-`index.html` es un archivo generado: edita `src/`. Hace falta la versión de Node de `.nvmrc`.
+`index.html` y `sw.js` son archivos generados: edita `src/`. Hace falta la versión de Node de `.nvmrc`.
 
 ```sh
 npm ci
 npm run dev     # servidor de desarrollo
-npm run build   # regenera index.html — inclúyelo en el commit
+npm run build   # regenera index.html y sw.js — inclúyelos en el commit
 npm test        # tests de Playwright sobre index.html
 ```
 
-GitHub Pages sirve el `index.html` de `main`: fusionar en `main` es publicar.
+GitHub Pages sirve `main`: fusionar en `main` es publicar. Antes, escribe en `src/news.json` qué hay de nuevo: es lo que se lee cuando la app pregunta si quieres actualizar.

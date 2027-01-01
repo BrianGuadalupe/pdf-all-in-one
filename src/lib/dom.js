@@ -70,6 +70,7 @@ export function progress(prefix) {
 const dirty = new Set();
 export const setDirty = (who, value) => { if (value) dirty.add(who); else dirty.delete(who); };
 export const isDirty = who => dirty.has(who);
+export const isAnyDirty = () => dirty.size > 0;
 addEventListener('beforeunload', e => { if (dirty.size) { e.preventDefault(); e.returnValue = ''; } });
 
 // ── Dialogs ──

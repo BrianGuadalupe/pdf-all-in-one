@@ -1,4 +1,5 @@
 import { $, initDialogs, initIcons, show } from './lib/dom.js';
+import { initApp } from './lib/app.js';
 import { beforeOpen, initGlobalDrop } from './lib/files.js';
 import { hideSaved } from './lib/work.js';
 import { holdFiles, initHome } from './tabs/home.js';
@@ -43,6 +44,7 @@ initMerge();
 initSplit();
 initRename();
 initHome(go);
+initApp();
 document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => go(b.dataset.tab)));
 $('saved-close').addEventListener('click', hideSaved);
 addEventListener('popstate', () => display(fromAddress()));
