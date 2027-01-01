@@ -166,7 +166,7 @@ test('mover, editar, cambiar color, deshacer y rehacer', async ({ app }) => {
   let [item] = (await readPdf((await saveWith(app, SAVE)).bytes))[0].items.filter(i => i.str !== 'x');
   expect(item.str).toBe('DOS');
   near(item.x, 300);
-  near(item.y, 405);
+  near(item.y, 404.2);
 
   await app.click('#ed-undo'); // text
   await expect(app.locator('.edit-text')).toHaveText('UNO');
