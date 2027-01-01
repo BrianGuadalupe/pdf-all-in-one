@@ -20,5 +20,11 @@ jobs:
       - run: npm run build
       - name: index.html must match src/
         run: git diff --exit-code --stat -- index.html
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Install browser (the download sometimes hangs)
+        timeout-minutes: 6
+        run: |
+          for attempt in 1 2 3; do
+            timeout 110 npx playwright install --with-deps ${{ matrix.browser }} && exit 0
+          done
+          exit 1
       - run: npx playwright test --project=${{ matrix.browser }}
